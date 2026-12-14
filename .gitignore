@@ -15,6 +15,7 @@
 
 # next.js
 /.next/
+/.next-*/
 /out/
 
 # production
@@ -39,3 +40,14 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# private profile data (personal info)
+/docs/private/
+
+# review screenshots (large, regenerable)
+/docs/qa/
+/docs/baseline/*.png
+/.playwright-mcp/
+
+# owner reference photos (private, never commit or serve)
+/myimages/

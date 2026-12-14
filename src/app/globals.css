@@ -1,25 +1,40 @@
 @import "tailwindcss";
 
+/* One theme only: the site is a night-time world. Locking it fixes the old
+   light-OS bug (dark text on a black page). See docs/creative-direction.md. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-  --card: #ffffff;
-  --card-foreground: #171717;
-  --popover: #ffffff;
-  --popover-foreground: #171717;
-  --primary: #ffffff;
-  --primary-foreground: #0a0a0a;
-  --secondary: #f4f4f5;
-  --secondary-foreground: #0a0a0a;
-  --muted: #f4f4f5;
-  --muted-foreground: #71717a;
-  --accent: #f4f4f5;
-  --accent-foreground: #0a0a0a;
-  --destructive: #dc2626;
-  --destructive-foreground: #fafafa;
-  --border: #e4e4e7;
-  --input: #e4e4e7;
-  --ring: #0a0a0a;
+  color-scheme: dark;
+
+  /* Exchange palette (shared core) */
+  --ink: #14102a;
+  --indigo: #2a2150;
+  --violet: #5a3f7a;
+  --verdigris: #2f8f8a;
+  --brass: #c97b45;
+  --amber: #ffc857;
+  --paper: #f3e6c8;
+  --rose: #e0577a;
+
+  /* shadcn-style tokens used by existing components (games, buttons) */
+  --background: var(--ink);
+  --foreground: var(--paper);
+  --card: #1b1536;
+  --card-foreground: var(--paper);
+  --popover: #1b1536;
+  --popover-foreground: var(--paper);
+  --primary: var(--amber);
+  --primary-foreground: var(--ink);
+  --secondary: var(--indigo);
+  --secondary-foreground: var(--paper);
+  --muted: #1f1940;
+  --muted-foreground: #b9aed0;
+  --accent: var(--indigo);
+  --accent-foreground: var(--paper);
+  --destructive: #ef4444;
+  --destructive-foreground: #14102a;
+  --border: #3a2f66;
+  --input: #3a2f66;
+  --ring: var(--amber);
 }
 
 @theme inline {
@@ -42,38 +57,23 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #030303;
-    --foreground: #fcfcfc;
-    --card: #080808;
-    --card-foreground: #fcfcfc;
-    --popover: #080808;
-    --popover-foreground: #fcfcfc;
-    --primary: #ffffff;
-    --primary-foreground: #000000;
-    --secondary: #121214;
-    --secondary-foreground: #fcfcfc;
-    --muted: #121214;
-    --muted-foreground: #94949a;
-    --accent: #121214;
-    --accent-foreground: #fcfcfc;
-    --destructive: #ef4444;
-    --destructive-foreground: #000000;
-    --border: #1a1a1c;
-    --input: #1a1a1c;
-    --ring: #94949a;
-  }
+  --color-ink: var(--ink);
+  --color-indigo: var(--indigo);
+  --color-violet: var(--violet);
+  --color-verdigris: var(--verdigris);
+  --color-brass: var(--brass);
+  --color-amber: var(--amber);
+  --color-paper: var(--paper);
+  --color-rose: var(--rose);
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-display: var(--font-fraunces), Georgia, serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer utilities {
@@ -179,7 +179,8 @@ body {
     pointer-events: none;
     opacity: 0.04;
     mix-blend-mode: overlay;
-    background-image: url('https://grain-y.com/grain.png');
+    /* Self-contained noise (no third-party hotlink) */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
     background-repeat: repeat;
   }
 
@@ -271,3 +272,397 @@ body {
 }
 
 
+
+/* ---------- Town (docs/art-bible.md): bright, warm UI in parchment and wood ---------- */
+:root {
+  --wood: #5a381c; --wood-l: #8a5a2c; --parch: #f6e8c6; --parch-d: #e8d3a0; --text-d: #2b1d14;
+  --sky: #2e84c4; --leaf: #4c9a34; --sun: #f2c230;
+}
+.world-card { padding-top: 3rem; padding-bottom: 2rem; }
+.world-only { display: none; }
+
+.town-stage { position: fixed; inset: 0; overflow: hidden; background: #1d4c88; --s: 4; touch-action: none; }
+.town-canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; outline: none; cursor: pointer; }
+.town-anchor { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; pointer-events: none; }
+.town-anchor > * { pointer-events: auto; }
+
+/* Location buttons: invisible until focused with the keyboard. */
+.loc-btn { position: absolute; background: transparent; border: 0; padding: 0; opacity: 0; cursor: pointer; }
+.loc-btn:focus-visible { opacity: 1; outline: 3px solid var(--sun); outline-offset: 2px; box-shadow: 0 0 0 6px rgba(43,29,20,.55); }
+
+.town-prompt, .town-say {
+  position: absolute; transform: translate(-50%, -100%); white-space: nowrap;
+  padding: 5px 9px; background: var(--parch); color: var(--text-d);
+  font: 500 12px/1.2 var(--font-plex-mono), monospace; letter-spacing: .08em; border: 0; cursor: pointer;
+  box-shadow: 0 0 0 2px var(--wood), 0 0 0 4px var(--parch-d), 3px 4px 0 4px rgba(43,29,20,.35);
+}
+.town-key { display: inline-block; min-width: 1.4em; margin-right: 4px; padding: 0 4px; background: var(--wood); color: var(--parch); text-align: center; }
+.town-say { white-space: normal; width: min(280px, 70vw); line-height: 1.45; letter-spacing: 0; font-family: var(--font-plex-sans), sans-serif; font-size: 13px; cursor: default; }
+.town-say strong { display: block; font: 500 11px/1.3 var(--font-plex-mono), monospace; letter-spacing: .14em; text-transform: uppercase; color: #a3432a; }
+
+/* HUD */
+.hud { position: absolute; inset: 0; pointer-events: none; font-family: var(--font-plex-mono), monospace; }
+.hud > * { pointer-events: auto; }
+.hud-loc, .hud-btn, .hud-mini, .hud-help {
+  background: var(--parch); color: var(--text-d);
+  box-shadow: 0 0 0 2px var(--wood), 0 0 0 4px var(--parch-d), 3px 4px 0 4px rgba(43,29,20,.3);
+}
+.hud-loc { position: absolute; left: 14px; top: 14px; display: grid; gap: 2px; padding: 6px 12px; }
+.hud-group { font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: #a3432a; }
+.hud-name { font-size: 14px; font-weight: 500; }
+.hud-actions { position: absolute; right: 14px; top: 14px; display: flex; gap: 12px; }
+.hud-btn { padding: 8px 11px; font: 500 12px/1 var(--font-plex-mono), monospace; letter-spacing: .12em; border: 0; cursor: pointer; text-decoration: none; }
+.hud-btn:hover, .hud-btn:focus-visible { background: var(--sun); outline: none; }
+.hud-mini { position: absolute; right: 14px; bottom: 14px; width: 144px; height: 120px; padding: 0; border: 0; cursor: pointer; overflow: hidden; }
+.hud-mini canvas { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+.hud-mini-dot { position: absolute; width: 7px; height: 7px; margin: -3px 0 0 -3px; background: #ea574a; box-shadow: 0 0 0 2px #fff7e2; }
+.hud-mini:focus-visible { outline: 3px solid var(--sun); outline-offset: 4px; }
+.hud-help { position: absolute; left: 14px; bottom: 14px; padding: 5px 10px; font-size: 11px; letter-spacing: .04em; }
+@media (max-width: 700px) {
+  .hud-help { display: none; }
+  .hud-mini { width: 96px; height: 80px; }
+  .hud-actions { gap: 8px; }
+  .hud-btn { padding: 7px 8px; font-size: 11px; }
+}
+
+/* Boot screen (part of the world) */
+.boot { position: absolute; inset: 0; z-index: 30; display: grid; place-content: center; gap: 14px; justify-items: center; background: #4c9a34; font-family: var(--font-plex-mono), monospace; transition: opacity .4s steps(4), visibility 0s .4s; }
+.town-stage[data-ready='true'] .boot { opacity: 0; visibility: hidden; }
+.boot-title { font: 600 34px/1 var(--font-fraunces), Georgia, serif; color: var(--parch); text-shadow: 3px 3px 0 var(--wood); }
+.boot-sub { font-size: 12px; letter-spacing: .2em; color: var(--parch); }
+.boot-bar { width: 220px; height: 12px; background: var(--wood); box-shadow: 0 0 0 3px var(--parch); }
+.boot-bar > div { height: 100%; background: var(--sun); }
+
+/* Pixel dialogs: parchment in a wooden frame (native <dialog>: focus trap, Esc, inert backdrop). */
+.pixel-dialog { margin: auto; width: min(38rem, calc(100vw - 2rem)); max-height: calc(100svh - 2rem); overflow: auto; padding: 0; background: var(--parch); color: var(--text-d); border: 0;
+  box-shadow: 0 0 0 4px var(--wood), 0 0 0 8px var(--wood-l), 0 0 0 10px var(--wood), 10px 12px 0 10px rgba(43,29,20,.35); }
+.pixel-dialog::backdrop { background: rgba(29,76,136,.45); }
+.pixel-dialog-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; background: var(--wood-l); }
+.pixel-dialog-eyebrow { font: 500 11px/1.2 var(--font-plex-mono), monospace; letter-spacing: .18em; text-transform: uppercase; color: var(--parch); }
+.pixel-dialog-close { padding: 6px 10px; background: var(--parch); color: var(--text-d); font: 500 11px/1 var(--font-plex-mono), monospace; letter-spacing: .15em; border: 0; cursor: pointer; box-shadow: 0 0 0 2px var(--wood); }
+.pixel-dialog-close:focus-visible, .pixel-dialog-close:hover { background: var(--sun); outline: none; }
+.pixel-dialog-body { padding: 18px 20px 24px; line-height: 1.55; }
+.pixel-dialog-body .text-paper\/85, .pixel-dialog-body .text-paper\/75, .pixel-dialog-body .text-paper\/70, .pixel-dialog-body .text-paper\/60, .pixel-dialog-body .text-paper { color: var(--text-d); }
+.pixel-dialog-title { font: 600 clamp(22px, 4vw, 30px)/1.15 var(--font-fraunces), Georgia, serif; color: var(--text-d); }
+.pixel-dialog-lead { margin-top: 6px; font: italic 500 19px/1.35 var(--font-fraunces), Georgia, serif; color: #8a5a2c; }
+.pixel-dialog-meta { margin-top: 8px; font: 400 12px/1.4 var(--font-plex-mono), monospace; letter-spacing: .1em; text-transform: uppercase; color: #a3432a; }
+.pixel-subtitle { font: 600 18px/1.25 var(--font-fraunces), Georgia, serif; }
+.pixel-hint { font-size: 14px; color: #5a381c; }
+.pixel-hint li { margin-top: 4px; }
+.pixel-label { font: 500 11px/1.4 var(--font-plex-mono), monospace; letter-spacing: .15em; text-transform: uppercase; color: #a3432a; }
+.pixel-list { margin-top: 14px; padding-left: 18px; list-style: square; display: grid; gap: 10px; }
+.pixel-list li::marker { color: #c4602c; }
+.pixel-chips { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+.pixel-chips li { padding: 3px 8px; background: var(--parch-d); box-shadow: 0 0 0 2px var(--wood-l); font: 400 12px/1.3 var(--font-plex-mono), monospace; }
+.pixel-link { color: var(--text-d); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: #c4602c; text-underline-offset: 4px; font-family: var(--font-plex-mono), monospace; font-size: 13px; text-align: left; }
+.pixel-link:hover, .pixel-link:focus-visible { color: #a3432a; outline: none; }
+.pixel-button { display: inline-block; padding: 10px 14px; background: var(--sun); color: var(--text-d); font: 500 13px/1 var(--font-plex-mono), monospace; text-decoration: none; box-shadow: 0 0 0 2px var(--wood), 3px 3px 0 2px rgba(43,29,20,.3); }
+.pixel-button-ghost { background: var(--parch); }
+.pixel-button:focus-visible { outline: 3px solid var(--wood); outline-offset: 3px; }
+.pixel-stats { margin-top: 16px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; font-family: var(--font-plex-mono), monospace; }
+.pixel-stats dt { font-size: 11px; color: #8a5a2c; }
+.pixel-stats dd { margin-top: 4px; font: 600 28px/1 var(--font-fraunces), Georgia, serif; }
+.pixel-skills { margin-top: 14px; display: grid; gap: 14px; }
+.pixel-skills dt { font: 500 11px/1.4 var(--font-plex-mono), monospace; letter-spacing: .15em; text-transform: uppercase; color: #a3432a; }
+.pixel-skills dd { margin-top: 4px; }
+@media (max-width: 520px) { .pixel-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .pixel-dialog { margin: auto 0 0; width: 100vw; max-height: 85svh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boot { transition: none; }
+}
+/* RPG-style text box: location panels dock to the bottom so the room / building stays visible above. */
+@media (min-width: 701px) {
+  .pixel-dialog:not(#dlg-map):not(#dlg-welcome) { margin: auto auto 3svh; width: min(58rem, calc(100vw - 4rem)); max-height: 48svh; }
+}
+/* Keep rooms and buildings bright behind the text box; hide world prompts while a panel is open. */
+@media (min-width: 701px) {
+  .pixel-dialog:not(#dlg-map):not(#dlg-welcome)::backdrop { background: rgba(43, 29, 20, 0.12); }
+}
+body:has(dialog[open]) .town-prompt,
+body:has(dialog[open]) .town-say { display: none; }
+
+/* ---------- Iteration 4: map, minimap markers, journal, guide, toasts, activities, calligraphy ---------- */
+.glyph { width: 14px; height: 14px; fill: currentColor; flex: none; }
+
+/* Minimap markers */
+.mini-mark { position: absolute; width: 4px; height: 4px; margin: -2px 0 0 -2px; background: rgba(43,29,20,.45); pointer-events: none; }
+.mini-mark.is-found { background: #f2c230; box-shadow: 0 0 0 1px #2b1d14; }
+.hud-mini-dot { z-index: 1; }
+
+/* World map */
+.map-dialog { width: min(76rem, calc(100vw - 2rem)); }
+@media (min-width: 701px) {
+  .map-dialog { margin: auto; max-height: calc(100svh - 3rem); }
+}
+.map-body { display: grid; gap: 12px; justify-items: center; }
+
+.map-frame { position: relative; box-shadow: 0 0 0 3px #5a381c, 0 0 0 6px #e8d3a0; }
+.map-canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.map-mark {
+  position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center;
+  width: 22px; height: 22px; border: 0; border-radius: 50%; cursor: pointer;
+  background: #e8d3a0; color: #5a381c; font: 600 12px/1 var(--font-plex-mono), monospace;
+  box-shadow: 0 0 0 2px #5a381c;
+}
+.map-mark.is-found { background: #fff7e2; color: #a3432a; box-shadow: 0 0 0 2px #5a381c, 0 0 10px 3px rgba(242, 194, 48, .75); animation: mark-glow 2.4s ease-in-out infinite; }
+@keyframes mark-glow { 50% { box-shadow: 0 0 0 2px #5a381c, 0 0 16px 6px rgba(242, 194, 48, .95); } }
+.map-mark-label {
+  position: absolute; left: 50%; top: calc(100% + 4px); transform: translateX(-50%); white-space: nowrap;
+  padding: 2px 6px; background: #2b1d14; color: #fff7e2; font: 500 11px/1.2 var(--font-plex-mono), monospace;
+  opacity: 0; pointer-events: none; transition: opacity .15s;
+}
+.map-mark:hover .map-mark-label, .map-mark:focus-visible .map-mark-label { opacity: 1; }
+.map-mark:hover, .map-mark:focus-visible { outline: none; transform: translate(-50%, -50%) scale(1.15); }
+.map-list ul { margin-top: 6px; display: grid; gap: 4px; }
+.map-list > div + div { margin-top: 14px; }
+.map-list-item { display: inline-flex; align-items: center; gap: 6px; }
+.map-new { color: #8a5a2c; font-size: 11px; }
+
+/* Toasts */
+.toasts { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; pointer-events: none; width: min(34rem, 90vw); }
+.toast { padding: 8px 14px; background: #fff7e2; color: #2b1d14; font: 500 13px/1.4 var(--font-plex-sans), sans-serif; text-align: center;
+  box-shadow: 0 0 0 2px #5a381c, 0 0 0 4px #e8d3a0, 3px 4px 0 4px rgba(43,29,20,.3); animation: toast-in .3s ease both; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-6px); } }
+
+/* Guide (Wren) */
+.guide { position: absolute; left: 14px; bottom: 58px; width: min(26rem, calc(100vw - 28px)); padding: 14px 16px 12px; background: #f6e8c6; color: #2b1d14;
+  box-shadow: 0 0 0 3px #5a381c, 0 0 0 6px #8a5a2c, 0 0 0 8px #5a381c, 6px 8px 0 8px rgba(43,29,20,.3); z-index: 20; }
+.guide-who { font: 500 11px/1.3 var(--font-plex-mono), monospace; letter-spacing: .16em; text-transform: uppercase; color: #1e7676; }
+.guide-title { margin-top: 4px; font: 600 20px/1.2 var(--font-fraunces), Georgia, serif; }
+.guide-text { margin-top: 6px; font-size: 14px; line-height: 1.5; }
+.guide-actions { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.guide-step { font: 400 11px/1 var(--font-plex-mono), monospace; color: #8a5a2c; }
+
+/* Activities */
+.touch-action { position: absolute; right: 18px; bottom: 150px; width: 72px; height: 72px; border-radius: 50%; border: 0; cursor: pointer;
+  background: #f2c230; color: #2b1d14; font: 600 14px/1 var(--font-plex-mono), monospace; box-shadow: 0 0 0 3px #5a381c, 4px 5px 0 3px rgba(43,29,20,.35);
+  touch-action: none; user-select: none; }
+.touch-action:active { transform: translateY(2px); }
+.activity-stop { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); }
+
+/* Kart touch controls (coarse pointers, while racing): steering pad on the left, gas / brake / drift on the right. */
+.kart-touch { position: absolute; inset: 0; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.kart-touch > * { pointer-events: auto; touch-action: none; }
+.kart-pad { position: absolute; left: calc(14px + env(safe-area-inset-left, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); width: min(190px, 42vw); height: 76px; background: var(--parch); border: 0; color: var(--text-d);
+  box-shadow: 0 0 0 2px var(--wood), 0 0 0 4px var(--parch-d), 3px 4px 0 4px rgba(43,29,20,.3); display: grid; place-items: center; }
+.kart-pad[data-on] { background: var(--sun); }
+.kart-arrow { position: absolute; top: 50%; width: 0; height: 0; margin-top: -10px; border-top: 10px solid transparent; border-bottom: 10px solid transparent; opacity: .55; }
+.kart-arrow-l { left: 12px; border-right: 14px solid #5a381c; }
+.kart-arrow-r { right: 12px; border-left: 14px solid #5a381c; }
+.kart-knob { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; background: #ea574a; box-shadow: 0 0 0 3px #5a381c, 2px 3px 0 3px rgba(43,29,20,.35); }
+.kart-auto { position: absolute; left: calc(14px + env(safe-area-inset-left, 0px)); bottom: calc(112px + env(safe-area-inset-bottom, 0px)); min-height: 40px; padding: 0 12px; border: 0; background: var(--parch); color: var(--text-d);
+  font: 500 11px/1 var(--font-plex-mono), monospace; letter-spacing: .1em; box-shadow: 0 0 0 2px var(--wood), 0 0 0 4px var(--parch-d); }
+.kart-auto[aria-pressed='true'] { background: #f2c230; }
+.kart-right { position: absolute; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); width: 172px; height: 170px; }
+.kart-btn { position: absolute; border: 0; border-radius: 50%; color: #2b1d14; font: 600 13px/1 var(--font-plex-mono), monospace; letter-spacing: .06em; cursor: pointer;
+  box-shadow: 0 0 0 3px #5a381c, 4px 5px 0 3px rgba(43,29,20,.35); }
+.kart-btn[data-on] { transform: translateY(2px); filter: brightness(1.12); }
+.kart-gas { right: 4px; bottom: 4px; width: 92px; height: 92px; background: #7bc246; }
+.kart-brake { left: 6px; bottom: 8px; width: 68px; height: 68px; background: #ea574a; color: #fff7e2; font-size: 11px; }
+.kart-drift { right: 14px; top: 6px; width: 68px; height: 68px; background: #3ec0d6; font-size: 11px; }
+.hud[data-kart-touch] .hud-mini, .hud[data-kart-touch] .touch-action { display: none; }
+/* While racing the top bar would cover the pixel race HUD (laps, standings, coins): hide it; STOP leaves. */
+.hud[data-kart] .hud-actions, .hud[data-kart] .hud-loc { display: none; }
+.hud[data-kart-touch] .activity-stop { top: 68px; left: 14px; bottom: auto; transform: none; }
+@media (max-height: 430px) {
+  .kart-pad { height: 64px; }
+  .kart-auto { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+  .kart-right { height: 150px; }
+  .kart-gas { width: 80px; height: 80px; }
+}
+
+/* Journal */
+.journal-quests { margin-top: 12px; display: grid; gap: 14px; }
+.journal-q { font: 600 17px/1.3 var(--font-fraunces), Georgia, serif; }
+.journal-n { font: 500 11px/1 var(--font-plex-mono), monospace; color: #1e7676; margin-left: 6px; }
+.journal-quests ul { margin-top: 4px; padding-left: 18px; list-style: square; font-size: 14px; }
+.journal-quests li.is-done { color: #4c9a34; text-decoration: line-through; text-decoration-color: rgba(76,154,52,.6); }
+
+/* The Runner's Stone: Urdu calligraphy is the centrepiece. */
+/* ---- The Runner's Stone: the quote takes the whole screen ---- */
+/* approach: the camera pushes toward the stone, the world dims, the interface steps aside */
+.town-canvas { transition: transform 1s cubic-bezier(0.5, 0, 0.2, 1), filter 1s ease; }
+html[data-sanctum='in'] .town-canvas { transform-origin: var(--sx, 50%) var(--sy, 50%); transform: scale(1.6); filter: brightness(0.42) saturate(0.75); }
+html[data-sanctum='out'] .town-canvas { transform-origin: var(--sx, 50%) var(--sy, 50%); }
+html[data-sanctum] .hud, html[data-sanctum] .town-anchor, html[data-sanctum] .town-prompt, html[data-sanctum] .town-say { opacity: 0; pointer-events: none; transition: opacity 0.35s ease; }
+html[data-sanctum='out'] .hud, html[data-sanctum='out'] .town-anchor { opacity: 1; transition: opacity 0.6s ease 0.15s; }
+#dlg-stone.stone-dialog {
+  position: fixed; inset: 0; margin: 0 !important; padding: 0; border: 0;
+  width: 100vw !important; max-width: none !important; height: 100vh !important; height: 100dvh !important; max-height: none !important;
+  overflow: hidden auto; color: #fff3d6;
+  background:
+    radial-gradient(ellipse 70% 42% at 50% 104%, rgba(232, 105, 95, 0.34), transparent 70%),
+    radial-gradient(1.5px 1.5px at 12% 18%, #fff 60%, transparent 62%), radial-gradient(1px 1px at 27% 41%, #ffe9b8 60%, transparent 62%),
+    radial-gradient(2px 2px at 41% 12%, #fff 60%, transparent 62%), radial-gradient(1px 1px at 58% 33%, #fff 60%, transparent 62%),
+    radial-gradient(1.5px 1.5px at 72% 16%, #ffe9b8 60%, transparent 62%), radial-gradient(1px 1px at 86% 38%, #fff 60%, transparent 62%),
+    radial-gradient(2px 2px at 93% 11%, #fff 60%, transparent 62%), radial-gradient(1px 1px at 7% 52%, #fff 60%, transparent 62%),
+    radial-gradient(1.5px 1.5px at 35% 62%, #ffe9b8 60%, transparent 62%), radial-gradient(1px 1px at 66% 58%, #fff 60%, transparent 62%),
+    linear-gradient(180deg, #0b0820 0%, #171040 38%, #2b1a55 66%, #44235f 100%);
+}
+#dlg-stone.stone-dialog[open] { display: grid; }
+#dlg-stone.stone-dialog:focus { outline: none; }
+#dlg-stone.stone-dialog::backdrop { background: transparent; }
+#dlg-stone[data-state='open'] { animation: stone-in 1.1s ease both; }
+#dlg-stone[data-state='closing'] { animation: stone-out 0.7s ease both; }
+@keyframes stone-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes stone-out { from { opacity: 1; } to { opacity: 0; } }
+.stone-stage {
+  position: relative; z-index: 2; width: min(66rem, 100%); margin: auto; box-sizing: border-box;
+  padding: clamp(1.25rem, 5svh, 3.5rem) clamp(1rem, 4vw, 3rem) clamp(1rem, 4svh, 2.5rem);
+  display: flex; flex-direction: column; align-items: center; gap: clamp(0.5rem, 2.4svh, 1.75rem); text-align: center;
+}
+.stone-eyebrow { margin: 0; font: 500 11px/1 var(--font-plex-mono), monospace; letter-spacing: 0.3em; text-transform: uppercase; color: #fbb54c; }
+.stone-body { width: 100%; text-align: center; background: none; padding: 0; }
+.stone-urdu {
+  margin: 0 auto; max-width: 24ch; text-wrap: balance;
+  font-family: var(--font-nastaliq), 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', serif;
+  font-size: clamp(2rem, min(1rem + 6vw, 11.5svh), 6.25rem); line-height: 2.05;
+}
+.stone-roman { margin: clamp(0.4rem, 1.6svh, 1rem) auto 0; font: italic 400 clamp(0.9375rem, 2.4svh, 1.15rem)/1.4 var(--font-fraunces), Georgia, serif; color: #f3c79d; letter-spacing: 0.01em; }
+.stone-translations { margin: clamp(1.25rem, 5svh, 3rem) auto 0; width: 100%; max-width: 62rem; padding-top: clamp(0.75rem, 2svh, 1.5rem); border-top: 1px solid rgba(244, 234, 210, 0.16); display: grid; gap: clamp(0.8rem, 2svh, 1.25rem); text-align: left; }
+@media (min-width: 760px) { .stone-translations { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.25rem; } }
+.stone-translations dt { font: 500 10px/1.3 var(--font-plex-mono), monospace; letter-spacing: 0.2em; text-transform: uppercase; color: #f3c79d; }
+.stone-translations dd { margin: 0.3rem 0 0; font: italic 400 clamp(0.9375rem, 2.4svh, 1.0625rem)/1.45 var(--font-fraunces), Georgia, serif; color: #f6ecd4; }
+.stone-translations dd.stone-arabic { font-family: var(--font-amiri), 'Amiri', 'Noto Naskh Arabic', serif; font-style: normal; font-size: clamp(1.1rem, 3svh, 1.35rem); line-height: 1.65; }
+.stone-return { margin: 0; }
+.stone-return-btn {
+  min-height: 44px; padding: 0.7rem 1.4rem; cursor: pointer; background: transparent; color: #f3c79d;
+  border: 1px solid rgba(243, 199, 157, 0.45); font: 500 11px/1 var(--font-plex-mono), monospace; letter-spacing: 0.22em; text-transform: uppercase;
+  transition: color 0.2s, border-color 0.2s, background-color 0.2s;
+}
+.stone-return-btn:hover, .stone-return-btn:focus-visible { color: #141127; background: #fbb54c; border-color: #fbb54c; outline: none; }
+.stone-return-btn:focus-visible { outline: 3px solid #ffe9b8; outline-offset: 3px; }
+/* the reveal: the line is written the way Urdu is read, right to left, then the rest settles in */
+#dlg-stone[data-state='open'] .stone-urdu { animation: stone-write 2.4s cubic-bezier(0.25, 0.6, 0.15, 1) 0.5s both; }
+#dlg-stone[data-state='open'] .stone-eyebrow, #dlg-stone[data-state='open'] .stone-roman, #dlg-stone[data-state='open'] .stone-translations > div, #dlg-stone[data-state='open'] .stone-return { animation: stone-rise 1.1s ease both; }
+#dlg-stone[data-state='open'] .stone-eyebrow { animation-delay: 0.3s; }
+#dlg-stone[data-state='open'] .stone-roman { animation-delay: 2.2s; }
+#dlg-stone[data-state='open'] .stone-translations > div:nth-child(1) { animation-delay: 2.5s; }
+#dlg-stone[data-state='open'] .stone-translations > div:nth-child(2) { animation-delay: 2.8s; }
+#dlg-stone[data-state='open'] .stone-translations > div:nth-child(3) { animation-delay: 3.1s; }
+#dlg-stone[data-state='open'] .stone-return { animation-delay: 3.6s; }
+@keyframes stone-write { from { clip-path: inset(-40% 0 -40% 100%); opacity: 0; filter: blur(7px); } 30% { opacity: 1; } to { clip-path: inset(-40% -6% -40% -6%); opacity: 1; filter: none; } }
+@keyframes stone-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .town-canvas { transition: none; }
+  html[data-sanctum] .hud, html[data-sanctum] .town-anchor { transition: none; }
+  #dlg-stone[data-state] , #dlg-stone[data-state] * { animation: none !important; }
+}
+
+/* HUD on small screens: keep it compact */
+@media (max-width: 700px) {
+  .hud-actions { right: 8px; top: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: 62vw; gap: 6px; }
+  .hud-zoom { display: none; }
+  .hud-loc { left: 8px; top: 8px; }
+  .guide { bottom: 100px; left: 8px; }
+  .toasts { top: 96px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-mark.is-found { animation: none; }
+  .toast { animation: none; }
+}
+/* Keep toasts clear of the race timer / fishing panel at the top. */
+.hud[data-activity] .toasts { top: auto; bottom: 64px; }
+
+/* Quest hints: exact targets get a gold "!", hidden items a pulsing search ring. */
+.quest-mark { position: absolute; transform: translate(-50%, -150%); display: grid; place-items: center; width: 18px; height: 22px; background: #f2c230; color: #a3432a;
+  font: 700 15px/1 var(--font-plex-mono), monospace; box-shadow: 0 0 0 2px #2b1d14, 0 0 12px 4px rgba(242, 194, 48, .85); pointer-events: none; animation: quest-bob 1.6s ease-in-out infinite; }
+.quest-area { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 2px dashed #f2c230; background: rgba(242, 194, 48, .16);
+  box-shadow: 0 0 14px 4px rgba(242, 194, 48, .55); pointer-events: none; animation: quest-pulse 2.2s ease-in-out infinite; }
+@keyframes quest-bob { 50% { transform: translate(-50%, -175%); } }
+@keyframes quest-pulse { 50% { background: rgba(242, 194, 48, .3); box-shadow: 0 0 20px 7px rgba(242, 194, 48, .75); } }
+.mini-quest { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; background: #f2c230; box-shadow: 0 0 0 1px #a3432a, 0 0 6px 2px rgba(242, 194, 48, .9); pointer-events: none; }
+.mini-quest.is-area { width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: rgba(242, 194, 48, .45); }
+.map-quests { margin-bottom: 14px; padding: 10px; background: #fff7e2; box-shadow: 0 0 0 2px #f2c230; }
+.map-quests ul { display: grid; gap: 8px; margin-top: 6px; }
+.quest-bang { display: inline-grid; place-items: center; width: 14px; height: 16px; background: #f2c230; color: #a3432a; font-weight: 700; box-shadow: 0 0 0 1px #2b1d14; }
+.map-hint { margin: 2px 0 0 20px; font-size: 12px; color: #5a381c; }
+.journal-hint { display: block; margin-top: 2px; font-size: 13px; color: #8a5a2c; text-decoration: none; }
+.journal-quests li.is-done .journal-hint { display: none; }
+@media (prefers-reduced-motion: reduce) { .quest-mark, .quest-area { animation: none; } }
+
+/* Map-first Wayfinder (no long list): the map fits the screen; chips filter; markers carry labels. */
+.map-dialog { width: auto; max-width: calc(100vw - 2rem); }
+.map-frame { width: min(calc(100vw - 4rem), calc((100svh - 12.5rem) * 1.2)); aspect-ratio: 96 / 80; }
+.map-canvas { width: 100%; height: 100%; }
+.map-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.map-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 0; cursor: pointer; background: #fff7e2; color: #5a381c;
+  font: 500 12px/1 var(--font-plex-mono), monospace; box-shadow: 0 0 0 2px #8a5a2c; }
+.map-chip.is-on { background: #f2c230; color: #2b1d14; box-shadow: 0 0 0 2px #2b1d14; }
+.map-chip:focus-visible { outline: 3px solid #1e7676; outline-offset: 2px; }
+.map-chip-n { margin-left: 2px; padding: 1px 5px; background: #a3432a; color: #fff7e2; }
+.map-mark.is-dim { opacity: .22; pointer-events: none; animation: none; }
+.map-mark.is-loud .map-mark-label { opacity: 1; }
+.map-mark.is-loud { z-index: 2; transform: translate(-50%, -50%) scale(1.12); }
+.map-mark-label { display: grid; gap: 1px; text-align: center; z-index: 3; }
+.map-mark-label strong { font-weight: 600; }
+.map-mark-label em { font-style: normal; font-size: 10px; opacity: .75; }
+.map-mark:focus-visible { outline: 3px solid #1e7676; outline-offset: 3px; }
+.map-mark:focus-visible .map-mark-label { opacity: 1; }
+.quest-mark.is-dim, .quest-area.is-dim { opacity: .2; }
+.map-quests { position: absolute; right: 8px; top: 8px; max-width: min(18rem, 46%); margin: 0; padding: 8px 10px; background: rgba(255,247,226,.96); box-shadow: 0 0 0 2px #f2c230, 3px 4px 0 2px rgba(43,29,20,.25); z-index: 4; }
+.map-quests summary { cursor: pointer; font: 600 13px/1.3 var(--font-plex-mono), monospace; color: #2b1d14; list-style: none; display: flex; align-items: center; gap: 6px; }
+.map-quests summary::-webkit-details-marker { display: none; }
+.map-quests ul { margin-top: 6px; display: grid; gap: 6px; max-height: 40svh; overflow: auto; }
+.map-quests .map-hint { display: block; margin: 0; font-size: 11px; }
+.map-foot { font: 400 12px/1.4 var(--font-plex-mono), monospace; color: #5a381c; text-align: center; }
+.map-foot-key { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #e8d3a0; box-shadow: 0 0 0 1px #5a381c; }
+@media (max-width: 700px) {
+  .map-frame { width: calc(100vw - 2.5rem); }
+  .map-quests { position: static; max-width: none; margin-top: 8px; }
+}
+
+/* ---- The passage between the two modes (components/rift/forge): basalt, copper, verdigris ---- */
+.rift { position: fixed; inset: 0; z-index: 2147483000; touch-action: none; overscroll-behavior: contain; background: transparent; }
+.rift[hidden] { display: none; }
+.forge-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* reduced motion, or no WebGL: a still veil (with the fault line when motion is allowed) */
+.forge[data-veil] .forge-canvas { display: none; }
+.forge.rift[data-veil='plain'] { background: #0b0d0d; }
+.forge.rift[data-veil='fault'] { background: linear-gradient(101deg, transparent 49.2%, #c8743a 49.6%, #ff7826 50%, #c8743a 50.4%, transparent 50.8%), linear-gradient(180deg, #0b0d0d, #12443e); }
+/* the boot card is never shown behind it; the cameo steps aside while it runs */
+html[data-rift='enter'] .boot, html[data-rift='arrive'] .boot { display: none; }
+html[data-rift] .cameo { display: none !important; }
+/* a click that beat the renderer: the fault opens over the page at once */
+.forge.rift[data-veil='pending'] { background: linear-gradient(101deg, transparent 49.4%, rgba(200, 116, 58, 0.9) 49.8%, #ff7826 50%, rgba(200, 116, 58, 0.9) 50.2%, transparent 50.6%), radial-gradient(ellipse at center, transparent 30%, rgba(11, 13, 13, 0.55) 100%); animation: forge-open 0.5s ease-out both; }
+@keyframes forge-open { from { clip-path: inset(50% 0 50% 0); } to { clip-path: inset(0 0 0 0); } }
+/* the page arriving under the passage is photographed finished, not halfway through its entrance */
+html[data-riftfx] .pf-root *, html[data-riftfx] .pf-root *::before, html[data-riftfx] .pf-root *::after { animation-duration: 0.001s !important; animation-delay: 0s !important; }
+/* the HUD arrives after the landing and leaves before the lift; the town itself never moves (the land settles onto it exactly) */
+html[data-rift='arrive'] .hud { animation: rift-hud 0.7s ease-out 0.55s both; }
+html[data-rift='exit'] .hud, html[data-rift='exit'] .town-anchor { opacity: 0; transition: opacity 0.2s linear; }
+@keyframes rift-hud { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { html[data-rift='arrive'] .hud { animation: none; } }
+
+/* ---- map and minimap, finished ---- */
+.hud-mini { width: 176px; height: 147px; }
+@media (max-width: 700px) { .hud-mini { width: 120px; height: 100px; } }
+.hud-mini-vp { position: absolute; border: 1px solid rgba(255, 247, 226, 0.9); box-shadow: 0 0 0 1px rgba(43, 29, 20, 0.55); pointer-events: none; }
+.hud-mini-dot { width: 8px; height: 8px; margin: -4px 0 0 -4px; z-index: 2; animation: mini-pulse 1.8s ease-in-out infinite; }
+@keyframes mini-pulse { 0%, 100% { box-shadow: 0 0 0 2px #fff7e2, 0 0 0 4px rgba(234, 87, 74, 0.0); } 50% { box-shadow: 0 0 0 2px #fff7e2, 0 0 0 7px rgba(234, 87, 74, 0.35); } }
+.mini-mark { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; background: #fff7e2; box-shadow: 0 0 0 1px #2b1d14; opacity: 0.8; }
+.mini-mark.is-found { background: #f2c230; opacity: 1; }
+.mini-pin { position: absolute; z-index: 1; width: 10px; height: 10px; margin: -5px 0 0 -5px; background: #fbb54c; transform: rotate(45deg); box-shadow: 0 0 0 2px #2b1d14; pointer-events: none; animation: mini-pin 1.2s ease-in-out infinite; }
+@keyframes mini-pin { 50% { transform: rotate(45deg) scale(1.35); } }
+.hud-pin { position: absolute; left: 14px; top: 62px; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 10px; background: #fff7e2; color: #2b1d14; box-shadow: 0 0 0 3px #5a381c; font: 500 12px/1.2 var(--font-plex-mono), monospace; }
+.pin-arrow { display: inline-block; font-size: 20px; line-height: 1; color: #a3432a; transform-origin: 50% 50%; transition: transform 0.12s linear; }
+.pin-text { display: grid; gap: 1px; } .pin-text strong { font-weight: 600; } .pin-dist { color: #8a5a2c; letter-spacing: .06em; }
+.pin-x { width: 26px; height: 26px; border: 0; background: #e7d7b5; color: #2b1d14; font: 600 16px/1 var(--font-plex-mono), monospace; cursor: pointer; }
+.pin-x:hover, .pin-x:focus-visible { background: var(--sun); outline: none; }
+.map-mode { display: flex; gap: 6px; margin-bottom: 8px; }
+.map-mode button { padding: 6px 10px; border: 0; background: #e7d7b5; color: #2b1d14; font: 500 11px/1 var(--font-plex-mono), monospace; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; box-shadow: 0 0 0 2px #5a381c; }
+.map-mode button.is-on { background: #fbb54c; }
+.map-mode button:focus-visible { outline: 3px solid #a3432a; outline-offset: 2px; }
+.map-mark:not(.is-visited) { opacity: 0.78; }
+@media (prefers-reduced-motion: reduce) { .hud-mini-dot, .mini-pin { animation: none; } .pin-arrow { transition: none; } }
+html[data-sanctum] .hud-pin { opacity: 0; }
+
+/* the line on the Runner's Stone, shown in the world (real shaped Nastaliq, so it reads) when you are near it */
+.town-inscription { position: absolute; z-index: 2; transform: translate(-50%, 0); width: max-content; max-width: 320px; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.7s ease; font-family: var(--font-nastaliq), 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', serif; }
+.town-inscription[data-near='1'] { opacity: 1; }
+.town-inscription::before { content: ''; position: absolute; inset: -14px -34px; z-index: -1; background: radial-gradient(ellipse at center, rgba(14, 11, 32, 0.78) 0%, rgba(14, 11, 32, 0.55) 55%, rgba(14, 11, 32, 0) 80%); }
+.town-inscription span { display: block; font-size: 28px; line-height: 2.1; color: #ffe29a; text-shadow: 0 0 2px #1b1726, 0 2px 0 #1b1726, 0 0 10px rgba(251, 181, 76, 0.55), 0 0 22px rgba(251, 181, 76, 0.3); }
+body:has(dialog[open]) .town-inscription { display: none; }
+@media (prefers-reduced-motion: reduce) { .town-inscription { transition: none; } }
