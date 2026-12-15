@@ -1,0 +1,74 @@
+/* Experience: one ledger. Dates and place in the margin column, the work in the main column. */
+.pf-root .xp-ledger { --xp-margin: 13rem; --xp-gap: clamp(2rem, 5vw, 5rem); list-style: none; margin: 0; padding: 0; }
+.pf-root .xp-role {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s3) var(--xp-gap);
+  /* bleeds into the gutter so the jump flash does not sit on the text; the rules stay on the column */
+  margin-inline: calc(var(--s2) * -1);
+  padding: var(--s6) var(--s2);
+}
+.pf-root .xp-role::before { content: ''; position: absolute; top: 0; left: var(--s2); right: var(--s2); height: 1px; background: var(--rule-strong); }
+.pf-root .xp-role:last-child { padding-bottom: 0; }
+
+.pf-root .xp-dates { margin: 0; font: 500 0.875rem/1.5 var(--mono); }
+.pf-root .xp-now { color: var(--accent); }
+.pf-root .xp-place { margin: 0; font: 400 var(--t-label)/1.8 var(--mono); letter-spacing: var(--track-label); text-transform: uppercase; }
+
+.pf-root .xp-axis { position: relative; width: 100%; max-width: 13rem; height: 2rem; margin-top: var(--s2); }
+.pf-root .xp-axis::before { content: ''; position: absolute; top: 4px; left: 0; right: 0; height: 1px; background: var(--rule-strong); }
+.pf-root .xp-axis-span { position: absolute; top: 2px; height: 5px; background: var(--accent); }
+.pf-root .xp-axis-year { position: absolute; top: 4px; padding-top: 7px; transform: translateX(-50%); font: 400 var(--t-label)/1 var(--mono); color: var(--text); opacity: 0.8; }
+.pf-root .xp-axis-year::before { content: ''; position: absolute; top: 0; left: 50%; width: 1px; height: 5px; background: var(--rule-strong); }
+
+.pf-root .xp-title { margin: var(--s1) 0 0; font: 400 0.875rem/1.5 var(--mono); color: var(--second); }
+.pf-root .xp-summary { margin-top: var(--s3); max-width: 40rem; }
+.pf-root .xp-points { list-style: none; margin: var(--s4) 0 0; padding: 0; max-width: 46rem; }
+.pf-root .xp-points li { padding-block: 0.75rem; border-top: 1px solid var(--rule); color: var(--text-mut); text-wrap: pretty; }
+.pf-root .xp-points li:last-child { padding-bottom: 0; }
+
+/* the parity chart: the key sits in the margin, the plate in the main column */
+.pf-root .xp-moment { margin-top: var(--s5); }
+.pf-root .xp-parity { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4) var(--xp-gap); }
+.pf-root .xp-verdict { margin: 0; font: 300 var(--t-h2)/1.06 var(--serif); letter-spacing: -0.03em; font-variant-numeric: lining-nums; }
+.pf-root .xp-sub { margin: var(--s2) 0 0; }
+.pf-root .xp-plate {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: var(--s4);
+  padding: var(--s2);
+  /* a double neatline, as round an engraved map */
+  border: 1px solid var(--rule-strong);
+  outline: 1px solid var(--rule);
+  outline-offset: 4px;
+}
+.pf-root .xp-sq { display: block; aspect-ratio: 1; background: var(--second); }
+/* approved differences differ in shape as well as colour: a ringed square */
+.pf-root .xp-sq-diff { background: var(--accent); box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 4px var(--ground); }
+.pf-root .xp-plate .xp-sq { transition: opacity 0.35s ease calc(var(--i) * 4ms); }
+.pf-root .pf-reveal[data-pending] .xp-plate .xp-sq { opacity: 0; }
+
+.pf-root .xp-key dl { margin: var(--s2) 0 0; }
+.pf-root .xp-key dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); padding-block: var(--s1); border-top: 1px solid var(--rule); }
+.pf-root .xp-key dt { display: flex; align-items: center; gap: var(--s1); font: 400 0.8125rem/1.4 var(--mono); color: var(--text-mut); }
+.pf-root .xp-key dt .xp-sq { flex: 0 0 0.75rem; width: 0.75rem; }
+.pf-root .xp-key dd { margin: 0; font: 300 1.5rem/1.2 var(--serif); font-variant-numeric: lining-nums tabular-nums; }
+
+@media (min-width: 40rem) {
+  .pf-root .xp-plate { grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; padding: var(--s3); }
+}
+@media (min-width: 56rem) {
+  .pf-root .xp-role { grid-template-columns: var(--xp-margin) minmax(0, 1fr); }
+  .pf-root .xp-when { grid-column: 1; padding-top: 0.5rem; }
+  .pf-root .xp-main { grid-column: 2; }
+  .pf-root .xp-moment { grid-column: 1 / -1; }
+  .pf-root .xp-parity { grid-template-columns: var(--xp-margin) minmax(0, 1fr); align-items: end; }
+  .pf-root .xp-chart { grid-column: 2; grid-row: 1; max-width: 42rem; }
+  .pf-root .xp-key { grid-column: 1; grid-row: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-root .xp-plate .xp-sq { transition: none; }
+  .pf-root .pf-reveal[data-pending] .xp-plate .xp-sq { opacity: 1; }
+}

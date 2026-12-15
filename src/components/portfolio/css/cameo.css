@@ -1,0 +1,50 @@
+/* ---- The hero's cameo: a guest from the town, never in the way ----
+ * The bubble is a bone card with a dark ink ring, so it reads on the basalt and on the project plates alike. */
+.cameo { position: fixed; inset: 0; z-index: 40; pointer-events: none; --cb: max(12px, env(safe-area-inset-bottom)); transition: opacity 0.5s ease, visibility 0s; }
+.cameo[hidden] { display: none; }
+html[data-sanctum] .cameo { opacity: 0; visibility: hidden; transition: opacity 0.5s ease, visibility 0s 0.5s; }
+.cameo-lane { position: absolute; left: 0; right: 0; bottom: var(--cb); height: 0; }
+.cameo-figure {
+  position: absolute; left: 0; bottom: var(--cb);
+  will-change: transform; filter: drop-shadow(0 0 1px rgba(239, 230, 210, 0.55)) drop-shadow(0 2px 0 rgba(6, 12, 11, 0.4));
+  transition: opacity 0.25s linear;
+}
+.cameo-figure[data-out] { opacity: 0; }
+.cameo-figure canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.cameo-bubble {
+  position: absolute; bottom: calc(var(--cb) + 18px);
+  padding: 0.65rem 0.75rem 0.7rem;
+  background: var(--bone); color: var(--basalt);
+  border: 1.5px solid var(--basalt); border-radius: 2px; box-shadow: 0 0 0 1px rgba(239, 230, 210, 0.7), 3px 3px 0 var(--basalt);
+  font: 400 0.875rem/1.35 var(--sans);
+  pointer-events: none; opacity: 0; visibility: hidden;
+  transform: translateY(6px) scale(0.97); transform-origin: bottom left;
+  transition: opacity 0.18s var(--ease), transform 0.18s var(--ease), visibility 0s 0.18s;
+}
+.cameo-bubble[data-side='right'] { transform-origin: bottom right; }
+.cameo-bubble[data-open] { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition-delay: 0s; }
+.cameo-bubble::before {
+  content: ''; position: absolute; bottom: 14px; width: 10px; height: 10px;
+  background: var(--bone); border: 0 solid var(--basalt); transform: rotate(45deg);
+}
+.cameo-bubble[data-side='left']::before { left: -6px; border-width: 0 0 1.5px 1.5px; }
+.cameo-bubble[data-side='right']::before { right: -6px; border-width: 1.5px 1.5px 0 0; }
+.cameo-line { margin: 0 0 0.55rem; }
+.cameo-actions { display: flex; align-items: center; gap: 0.5rem; }
+.cameo-go {
+  display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.35rem 0.9rem;
+  background: #1c5a52; color: #f7f1e1; border-radius: 2px;
+  font: 500 0.75rem/1 var(--mono); letter-spacing: 0.03em; text-decoration: none;
+  transition: background-color 0.2s;
+}
+.cameo-go:hover { background: var(--basalt); }
+.cameo-x {
+  display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem;
+  border: 1px solid rgba(14, 17, 16, 0.4); border-radius: 2px; background: transparent;
+  color: #47504b; font: 400 1.125rem/1 var(--sans); cursor: pointer;
+}
+.cameo-x:hover { background: #ddd2bb; color: var(--basalt); }
+.cameo-go:focus-visible, .cameo-x:focus-visible { outline: 2px solid #8c4a1f; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .cameo, html[data-sanctum] .cameo, .cameo-bubble, .cameo-figure { transition: none; }
+}

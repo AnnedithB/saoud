@@ -6,34 +6,32 @@
   color-scheme: dark;
 
   /* Exchange palette (shared core) */
-  --ink: #14102a;
-  --indigo: #2a2150;
-  --violet: #5a3f7a;
+  --ink: #0e1110;
+  --indigo: #1d2a26;
   --verdigris: #2f8f8a;
   --brass: #c97b45;
   --amber: #ffc857;
   --paper: #f3e6c8;
-  --rose: #e0577a;
 
   /* shadcn-style tokens used by existing components (games, buttons) */
   --background: var(--ink);
   --foreground: var(--paper);
-  --card: #1b1536;
+  --card: #16201d;
   --card-foreground: var(--paper);
-  --popover: #1b1536;
+  --popover: #16201d;
   --popover-foreground: var(--paper);
   --primary: var(--amber);
   --primary-foreground: var(--ink);
   --secondary: var(--indigo);
   --secondary-foreground: var(--paper);
-  --muted: #1f1940;
-  --muted-foreground: #b9aed0;
+  --muted: #1a2421;
+  --muted-foreground: #b5b0a0;
   --accent: var(--indigo);
   --accent-foreground: var(--paper);
   --destructive: #ef4444;
-  --destructive-foreground: #14102a;
-  --border: #3a2f66;
-  --input: #3a2f66;
+  --destructive-foreground: #0e1110;
+  --border: #2f3b37;
+  --input: #2f3b37;
   --ring: var(--amber);
 }
 
@@ -59,12 +57,10 @@
   --color-ring: var(--ring);
   --color-ink: var(--ink);
   --color-indigo: var(--indigo);
-  --color-violet: var(--violet);
   --color-verdigris: var(--verdigris);
   --color-brass: var(--brass);
   --color-amber: var(--amber);
   --color-paper: var(--paper);
-  --color-rose: var(--rose);
   --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
   --font-display: var(--font-fraunces), Georgia, serif;
@@ -159,7 +155,7 @@ body {
       background: linear-gradient(
         45deg,
         rgba(255, 255, 255, 0.1),
-        rgba(139, 92, 246, 0.4),
+        rgba(47, 156, 142, 0.4),
         rgba(255, 255, 255, 0.1)
       );
       mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -201,7 +197,7 @@ body {
 
   .light-leak {
     pointer-events: none;
-    background: radial-gradient(circle at 50% 50%, rgba(139, 92, 246, 0.15), transparent 70%);
+    background: radial-gradient(circle at 50% 50%, rgba(47, 156, 142, 0.15), transparent 70%);
     filter: blur(80px);
   }
   /* Cinematic Reel Animations */
@@ -493,13 +489,13 @@ html[data-sanctum='out'] .hud, html[data-sanctum='out'] .town-anchor { opacity: 
   width: 100vw !important; max-width: none !important; height: 100vh !important; height: 100dvh !important; max-height: none !important;
   overflow: hidden auto; color: #fff3d6;
   background:
-    radial-gradient(ellipse 70% 42% at 50% 104%, rgba(232, 105, 95, 0.34), transparent 70%),
+    radial-gradient(ellipse 70% 42% at 50% 104%, rgba(200, 116, 58, 0.34), transparent 70%),
     radial-gradient(1.5px 1.5px at 12% 18%, #fff 60%, transparent 62%), radial-gradient(1px 1px at 27% 41%, #ffe9b8 60%, transparent 62%),
     radial-gradient(2px 2px at 41% 12%, #fff 60%, transparent 62%), radial-gradient(1px 1px at 58% 33%, #fff 60%, transparent 62%),
     radial-gradient(1.5px 1.5px at 72% 16%, #ffe9b8 60%, transparent 62%), radial-gradient(1px 1px at 86% 38%, #fff 60%, transparent 62%),
     radial-gradient(2px 2px at 93% 11%, #fff 60%, transparent 62%), radial-gradient(1px 1px at 7% 52%, #fff 60%, transparent 62%),
     radial-gradient(1.5px 1.5px at 35% 62%, #ffe9b8 60%, transparent 62%), radial-gradient(1px 1px at 66% 58%, #fff 60%, transparent 62%),
-    linear-gradient(180deg, #0b0820 0%, #171040 38%, #2b1a55 66%, #44235f 100%);
+    linear-gradient(180deg, #060d0e 0%, #0b1d1f 38%, #123431 66%, #4a3420 100%);
 }
 #dlg-stone.stone-dialog[open] { display: grid; }
 #dlg-stone.stone-dialog:focus { outline: none; }
@@ -532,7 +528,7 @@ html[data-sanctum='out'] .hud, html[data-sanctum='out'] .town-anchor { opacity: 
   border: 1px solid rgba(243, 199, 157, 0.45); font: 500 11px/1 var(--font-plex-mono), monospace; letter-spacing: 0.22em; text-transform: uppercase;
   transition: color 0.2s, border-color 0.2s, background-color 0.2s;
 }
-.stone-return-btn:hover, .stone-return-btn:focus-visible { color: #141127; background: #fbb54c; border-color: #fbb54c; outline: none; }
+.stone-return-btn:hover, .stone-return-btn:focus-visible { color: #0e1110; background: #fbb54c; border-color: #fbb54c; outline: none; }
 .stone-return-btn:focus-visible { outline: 3px solid #ffe9b8; outline-offset: 3px; }
 /* the reveal: the line is written the way Urdu is read, right to left, then the rest settles in */
 #dlg-stone[data-state='open'] .stone-urdu { animation: stone-write 2.4s cubic-bezier(0.25, 0.6, 0.15, 1) 0.5s both; }
@@ -662,7 +658,7 @@ html[data-sanctum] .hud-pin { opacity: 0; }
 /* the line on the Runner's Stone, shown in the world (real shaped Nastaliq, so it reads) when you are near it */
 .town-inscription { position: absolute; z-index: 2; transform: translate(-50%, 0); width: max-content; max-width: 320px; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.7s ease; font-family: var(--font-nastaliq), 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', serif; }
 .town-inscription[data-near='1'] { opacity: 1; }
-.town-inscription::before { content: ''; position: absolute; inset: -14px -34px; z-index: -1; background: radial-gradient(ellipse at center, rgba(14, 11, 32, 0.78) 0%, rgba(14, 11, 32, 0.55) 55%, rgba(14, 11, 32, 0) 80%); }
-.town-inscription span { display: block; font-size: 28px; line-height: 2.1; color: #ffe29a; text-shadow: 0 0 2px #1b1726, 0 2px 0 #1b1726, 0 0 10px rgba(251, 181, 76, 0.55), 0 0 22px rgba(251, 181, 76, 0.3); }
+.town-inscription::before { content: ''; position: absolute; inset: -14px -34px; z-index: -1; background: radial-gradient(ellipse at center, rgba(8, 14, 13, 0.78) 0%, rgba(8, 14, 13, 0.55) 55%, rgba(8, 14, 13, 0) 80%); }
+.town-inscription span { display: block; font-size: 28px; line-height: 2.1; color: #ffe29a; text-shadow: 0 0 2px #0e1110, 0 2px 0 #0e1110, 0 0 10px rgba(251, 181, 76, 0.55), 0 0 22px rgba(251, 181, 76, 0.3); }
 body:has(dialog[open]) .town-inscription { display: none; }
 @media (prefers-reduced-motion: reduce) { .town-inscription { transition: none; } }

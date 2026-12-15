@@ -4,13 +4,13 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { loadHero, whenIdle } from './cameo/hero-art';
-import { NAV } from './data';
+import { NAV, pad2 } from './data';
 import { setMode } from './mode-store';
 
 type Spy = { nav: string; world: string };
 
-/** The pill's icon: the town's hero (just his head), swapped in once the art is ready. */
-function PillIcon() {
+/** The button's icon: the town's hero (just his head), swapped in once the art is ready. */
+function HeadIcon() {
   const ref = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -32,16 +32,16 @@ function PillIcon() {
   }, []);
   return (
     <>
-      <span className="pf-world-pill-icon" aria-hidden="true" hidden={ready} />
-      <canvas ref={ref} className="pf-world-pill-face" width={18} height={15} aria-hidden="true" hidden={!ready} />
+      <span className="hdr-house" aria-hidden="true" hidden={ready} />
+      <canvas ref={ref} className="hdr-face" width={18} height={15} aria-hidden="true" hidden={!ready} />
     </>
   );
 }
 
 /**
  * Slim sticky header. On /portfolio it tracks the section in view (for the active link and for the
- * "Explore the world" pill, which drops you at the matching building). On a case study the pill
- * points at that project's building.
+ * "Explore the world" button, which drops you at the matching building). On a case study the button
+ * points at that project's building. The copper line along its foot is how far down the page you are.
  */
 export function SiteHeader({ name, worldHashes }: { name: string; worldHashes: readonly string[] }) {
   const pathname = usePathname();
@@ -49,15 +49,16 @@ export function SiteHeader({ name, worldHashes }: { name: string; worldHashes: r
   const caseSlug = pathname.startsWith('/portfolio/work/') ? pathname.split('/')[3] : null;
   const [spy, setSpy] = useState<Spy>({ nav: '', world: '' });
   const [open, setOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
   const menuId = useId();
   const menuBtn = useRef<HTMLButtonElement>(null);
+  const progress = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     let raf = 0;
     const measure = () => {
       raf = 0;
-      setScrolled(window.scrollY > 8);
+      const span = document.documentElement.scrollHeight - window.innerHeight;
+      if (progress.current) progress.current.style.transform = `scaleX(${span > 0 ? Math.min(1, window.scrollY / span) : 0})`;
       if (!onHome) return;
       const line = window.innerHeight * 0.32;
       let current: Spy = { nav: '', world: '' };
@@ -79,7 +80,7 @@ export function SiteHeader({ name, worldHashes }: { name: string; worldHashes: r
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
     };
-  }, [onHome]);
+  }, [onHome, pathname]);
 
   useEffect(() => {
     if (!open) return;
@@ -96,19 +97,19 @@ export function SiteHeader({ name, worldHashes }: { name: string; worldHashes: r
   const target = caseSlug ?? (onHome ? spy.world : '');
   const worldHref = target && worldHashes.includes(target) ? `/world#${target}` : '/world';
 
-  const navLink = (id: string, label: string, mobile = false) => {
+  const navLink = (id: string, label: string, n: number) => {
     const active = onHome && spy.nav === id;
     const props = {
-      className: `pf-nav-link${active ? ' is-active' : ''}`,
+      className: `hdr-link${active ? ' is-active' : ''}`,
       'aria-current': active ? ('location' as const) : undefined,
       onClick: () => setOpen(false),
     };
     const inner = (
       <>
+        <span className="hdr-num" aria-hidden="true">
+          {pad2(n)}
+        </span>
         {label}
-        {active && !mobile ? (
-          <span className="pf-nav-underline" />
-        ) : null}
       </>
     );
     return onHome ? (
@@ -122,60 +123,61 @@ export function SiteHeader({ name, worldHashes }: { name: string; worldHashes: r
     );
   };
 
+  const brand = (
+    <>
+      <span className="hdr-mark" aria-hidden="true" />
+      {name}
+    </>
+  );
+
   return (
-    <header className={`pf-header${scrolled ? ' is-scrolled' : ''}`}>
-      <div className="pf-header-inner">
+    <header className="pf-header">
+      <div className="hdr-inner">
         {onHome ? (
-          <a href="#top" className="pf-brand">
-            <span className="pf-brand-mark" aria-hidden="true" />
-            {name}
+          <a href="#top" className="hdr-brand">
+            {brand}
           </a>
         ) : (
-          <Link href="/portfolio" className="pf-brand">
-            <span className="pf-brand-mark" aria-hidden="true" />
-            {name}
+          <Link href="/portfolio" className="hdr-brand">
+            {brand}
           </Link>
         )}
 
-        <nav aria-label="Sections" className="pf-nav">
+        <nav aria-label="Sections" className="hdr-nav">
           <ul>
-            {NAV.map((n) => (
-              <li key={n.id}>{navLink(n.id, n.label)}</li>
+            {NAV.map((n, i) => (
+              <li key={n.id}>{navLink(n.id, n.label, i + 1)}</li>
             ))}
           </ul>
         </nav>
 
-        <div className="pf-header-actions">
-          <Link href={worldHref} prefetch={false} className="pf-world-pill" data-rift="enter" onClick={() => setMode('world')}>
-            <PillIcon />
-            <span className="pf-world-pill-text">Explore the world</span>
-            <span className="pf-world-pill-short">World</span>
+        <div className="hdr-actions">
+          <Link href={worldHref} prefetch={false} className="btn btn-solid hdr-world" data-rift="enter" onClick={() => setMode('world')}>
+            <HeadIcon />
+            <span className="hdr-world-long">Explore the world</span>
+            <span className="hdr-world-short">World</span>
           </Link>
           <button
             ref={menuBtn}
             type="button"
-            className="pf-menu-btn"
+            className="btn pf-menu-btn"
             aria-expanded={open}
             aria-controls={menuId}
             onClick={() => setOpen((v) => !v)}
           >
-            <span className="pf-menu-icon" data-open={open || undefined} aria-hidden="true">
+            <span className="hdr-burger" aria-hidden="true">
               <span />
               <span />
             </span>
-            <span>{open ? 'Close' : 'Menu'}</span>
+            <span className="hdr-menu-text">{open ? 'Close' : 'Menu'}</span>
           </button>
         </div>
       </div>
-      <nav id={menuId} aria-label="Menu" className="pf-mobile-nav" hidden={!open}>
-        <ul>
+      <span ref={progress} className="hdr-progress" aria-hidden="true" />
+      <nav id={menuId} aria-label="Menu" className="hdr-sheet" hidden={!open}>
+        <ul className="pf-wrap">
           {NAV.map((n, i) => (
-            <li key={n.id}>
-              <span className="pf-mobile-num" aria-hidden="true">
-                {String(i + 2).padStart(2, '0')}
-              </span>
-              {navLink(n.id, n.label, true)}
-            </li>
+            <li key={n.id}>{navLink(n.id, n.label, i + 1)}</li>
           ))}
         </ul>
       </nav>

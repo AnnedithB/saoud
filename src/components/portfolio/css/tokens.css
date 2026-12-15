@@ -1,0 +1,73 @@
+/*
+ * "Copper and verdigris": the one palette and scale of the Classic Portfolio, the gate and the case studies.
+ * Components use the semantic names only. There is no violet, lavender or magenta anywhere, neutrals included:
+ * every grey here leans warm or green.
+ */
+.pf-root {
+  /* raw material */
+  --basalt: #0e1110;
+  --patina: #16201d;
+  --patina-2: #1d2a26;
+  --bone: #efe6d2;
+  --bone-mut: #b5b0a0;
+  --copper: #c8743a;
+  --copper-lit: #e08f52;
+  --ember: #ff8a3d;
+  --verdigris: #2f9c8e;
+  --verdigris-lit: #57c2b3;
+
+  /* semantic */
+  --ground: var(--basalt);
+  --surface: var(--patina);
+  --inset: var(--patina-2);
+  --text: var(--bone);
+  --text-mut: var(--bone-mut);
+  --rule: rgba(239, 230, 210, 0.16);
+  --rule-strong: rgba(239, 230, 210, 0.38);
+  --accent: var(--copper-lit);
+  --on-accent: #120d09;
+  --second: var(--verdigris-lit);
+  --focus: var(--ember);
+
+  /* project plates (the one place a page may be a different colour) */
+  --plate-belle: #66241f;
+  --plate-justjobs: #6d4314;
+  --plate-holiday-upsell: #17476b;
+  --plate-fileconverter: #343c3a;
+  --plate-autest: #1f4a27;
+  --plate-prismix: #12494d;
+
+  /* type: five sizes, two families */
+  --t-display: clamp(3.25rem, 1.4rem + 6.4vw, 7rem);
+  --t-h2: clamp(2.25rem, 1.4rem + 3vw, 3.75rem);
+  --t-h3: clamp(1.625rem, 1.3rem + 1.2vw, 2.25rem);
+  --t-lede: clamp(1.125rem, 1.02rem + 0.45vw, 1.375rem);
+  --t-body: 1.0625rem;
+  --t-label: 0.75rem;
+  --track-label: 0.14em;
+
+  /* space: multiples of 8 */
+  --s1: 0.5rem;
+  --s2: 1rem;
+  --s3: 1.5rem;
+  --s4: 2rem;
+  --s5: 3rem;
+  --s6: 4rem;
+  --s7: clamp(4.5rem, 3rem + 5vw, 7.5rem);
+  --section-y: var(--s7);
+
+  --max: 78rem;
+  --gutter: clamp(1.1rem, 4.2vw, 3rem);
+  --header-h: 3.25rem;
+  --tip: 12px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --serif: var(--font-fraunces), Georgia, 'Times New Roman', serif;
+  --serif-i: var(--font-fraunces-italic), var(--font-fraunces), Georgia, serif;
+  --sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --mono: var(--font-plex-mono), ui-monospace, monospace;
+}
+
+html[data-pf] { background: #0e1110; scrollbar-color: #4a5450 #0e1110; }
+html[data-pf]::-webkit-scrollbar-track { background: #0e1110; }
+html[data-pf]::-webkit-scrollbar-thumb { background: #4a5450; border: 2px solid #0e1110; }
+html[data-pf] body { background: #0e1110; color: #efe6d2; }

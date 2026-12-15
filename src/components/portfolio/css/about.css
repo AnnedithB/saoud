@@ -1,0 +1,29 @@
+/* About: two editorial columns, with education set as a note in the margin. */
+.pf-root .ab-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+.pf-root .ab-head .opener { margin-bottom: 0; }
+
+.pf-root .ab-first {
+  margin: 0;
+  max-width: 30ch;
+  font: 300 clamp(1.5rem, 1.2rem + 1.1vw, 2.125rem)/1.35 var(--serif);
+  letter-spacing: -0.015em;
+  text-wrap: pretty;
+}
+.pf-root .ab-para { margin: var(--s4) 0 0; max-width: 34rem; font-size: var(--t-lede); line-height: 1.6; text-wrap: pretty; }
+
+.pf-root .ab-note { display: grid; gap: var(--s1); max-width: 24rem; padding: var(--s3) var(--s2) 0; margin-inline: calc(var(--s2) * -1); font-size: 0.9375rem; line-height: 1.55; position: relative; }
+.pf-root .ab-note::before { content: ''; position: absolute; top: 0; left: var(--s2); width: var(--s6); height: 1px; background: var(--rule-strong); }
+.pf-root .ab-note p { margin: 0; }
+.pf-root .ab-degree { margin: 0; font: 300 1.5rem/1.2 var(--serif); letter-spacing: -0.015em; }
+
+@media (min-width: 60rem) {
+  .pf-root .ab-grid {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: 'head body' 'margin body';
+    column-gap: clamp(3rem, 7vw, 7rem);
+  }
+  .pf-root .ab-head { grid-area: head; }
+  .pf-root .ab-margin { grid-area: margin; align-self: end; }
+  .pf-root .ab-body { grid-area: body; padding-left: var(--s5); border-left: 1px solid var(--rule); }
+}

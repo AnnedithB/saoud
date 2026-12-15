@@ -1,0 +1,39 @@
+/* Contact: the address is the one primary action, set like the title line of a chart. */
+.pf-root .ct-email {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding-block: var(--s4);
+  border-block: 1px solid var(--rule-strong);
+  color: var(--text);
+  text-decoration: none;
+  transition: color 0.2s, border-color 0.2s;
+}
+.pf-root .ct-address { min-width: 0; font: 300 clamp(1.625rem, 0.6rem + 4.4vw, 4rem)/1.2 var(--serif); letter-spacing: -0.03em; overflow-wrap: anywhere; font-variant-numeric: lining-nums; }
+.pf-root .ct-address span { display: inline-block; }
+.pf-root .ct-arrow { flex: none; font: 400 clamp(1.25rem, 0.8rem + 2vw, 2.5rem)/1 var(--mono); color: var(--accent); transition: transform 0.25s var(--ease); }
+.pf-root .ct-email:hover { color: var(--accent); border-color: var(--accent); }
+.pf-root .ct-email:hover .ct-arrow { transform: translateX(4px); }
+
+.pf-root .ct-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4) var(--s6); margin-top: var(--s4); }
+.pf-root .ct-body { margin: 0; max-width: 28rem; }
+.pf-root .ct-time { margin: var(--s2) 0 0; font: 400 var(--t-label)/1.5 var(--mono); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-mut); }
+.pf-root .ct-time-v { color: var(--second); white-space: pre; }
+.pf-root .ct-actions { display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; gap: var(--s2); }
+
+/* copy address: the shared outline button plus a two-sheet icon that turns into a tick */
+.pf-root .pf-copy-icon { width: 12px; height: 12px; margin: 3px 3px 0 0; border: 1.5px solid currentColor; box-shadow: 3px -3px 0 -1.5px var(--ground), 3px -3px 0 0 currentColor; }
+.pf-root .pf-copy[data-state='copied'] { color: var(--on-accent); }
+.pf-root .pf-copy[data-state='copied']::before { border-color: var(--second); background-color: var(--second); }
+.pf-root .pf-copy[data-state='copied'] .pf-copy-icon { width: 10px; height: 6px; margin: 0; border-width: 0 0 2px 2px; box-shadow: none; transform: rotate(-45deg) translate(1px, -1px); }
+
+@media (max-width: 44.99rem) {
+  .pf-root .ct-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pf-root .ct-actions > :last-child { grid-column: 1 / -1; }
+}
+
+@media (min-width: 52rem) {
+  .pf-root .ct-foot { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .pf-root .ct-actions { justify-content: flex-end; }
+}

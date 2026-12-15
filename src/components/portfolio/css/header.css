@@ -1,0 +1,68 @@
+/* The header: a basalt title strip. quote.css moves it aside while the quote holds the screen. */
+.pf-root .pf-header {
+  position: sticky; top: 0; z-index: 50;
+  background: var(--ground);
+  border-bottom: 1px solid var(--rule);
+  transition: transform 0.7s var(--ease), opacity 0.5s ease;
+}
+.pf-root .hdr-inner {
+  display: flex; align-items: center; gap: var(--s3);
+  height: calc(var(--header-h) - 1px);
+  width: 100%; max-width: calc(var(--max) + var(--gutter) * 2);
+  margin-inline: auto; padding-inline: var(--gutter);
+}
+.pf-root .hdr-brand { display: inline-flex; align-items: center; gap: var(--s1); min-height: 2.75rem; font: 400 1.25rem/1 var(--serif); letter-spacing: -0.01em; white-space: nowrap; text-decoration: none; color: var(--text); }
+.pf-root .hdr-mark { width: 0.6rem; height: 0.6rem; border: 2px solid var(--accent); transform: rotate(45deg); transition: background-color 0.2s; }
+.pf-root .hdr-brand:hover .hdr-mark { background: var(--accent); }
+
+.pf-root .hdr-nav { margin-left: auto; }
+.pf-root .hdr-nav ul { display: flex; gap: var(--s1); list-style: none; margin: 0; padding: 0; }
+.pf-root .hdr-link { position: relative; display: inline-flex; align-items: baseline; gap: 0.4rem; min-height: 2.75rem; padding: 0.9rem var(--s1) 0.8rem; font: 500 0.8125rem/1 var(--mono); letter-spacing: 0.02em; text-decoration: none; color: var(--text-mut); transition: color 0.2s; }
+.pf-root .hdr-link:hover, .pf-root .hdr-link.is-active { color: var(--text); }
+.pf-root .hdr-num { font-size: 0.6875rem; color: var(--accent); }
+.pf-root .hdr-nav .hdr-link.is-active::after { content: ''; position: absolute; left: var(--s1); right: var(--s1); bottom: 0.4rem; height: 1px; background: var(--accent); }
+
+.pf-root .hdr-actions { display: flex; align-items: center; gap: var(--s1); }
+.pf-root .hdr-world { min-height: 2.5rem; padding-block: 0.4rem; padding-left: 0.85rem; font-size: 0.8125rem; white-space: nowrap; }
+.pf-root .hdr-world-short { display: none; }
+.pf-root .hdr-face { width: 18px; height: 15px; flex: none; image-rendering: pixelated; }
+.pf-root .hdr-house { width: 0.875rem; height: 0.875rem; flex: none; background: currentColor; clip-path: polygon(50% 0, 100% 42%, 86% 42%, 86% 100%, 60% 100%, 60% 64%, 40% 64%, 40% 100%, 14% 100%, 14% 42%, 0 42%); }
+.pf-root .hdr-face[hidden], .pf-root .hdr-house[hidden] { display: none; }
+
+/* how far down the page: a thin copper line, sized from the scroll position */
+.pf-root .hdr-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--copper); transform: scaleX(0); transform-origin: left; pointer-events: none; }
+
+.pf-root .pf-menu-btn { display: none; min-width: 2.75rem; min-height: 2.5rem; padding: 0.4rem 0.75rem; font-size: 0.8125rem; }
+.pf-root .hdr-burger { display: grid; gap: 5px; width: 16px; }
+.pf-root .hdr-burger span { display: block; height: 1.5px; background: currentColor; transition: transform 0.25s var(--ease); }
+.pf-root .pf-menu-btn[aria-expanded='true'] .hdr-burger span:first-child { transform: translateY(3.25px) rotate(45deg); }
+.pf-root .pf-menu-btn[aria-expanded='true'] .hdr-burger span:last-child { transform: translateY(-3.25px) rotate(-45deg); }
+
+/* the full-screen menu: an index, set large */
+.pf-root .hdr-sheet { position: fixed; inset: var(--header-h) 0 0 0; z-index: 49; overflow-y: auto; overscroll-behavior: contain; background: var(--ground); }
+.pf-root .hdr-sheet[hidden] { display: none; }
+.pf-root .hdr-sheet ul { list-style: none; margin-block: 0; padding-block: var(--s2) var(--s4); }
+.pf-root .hdr-sheet li { border-bottom: 1px solid var(--rule); }
+.pf-root .hdr-sheet .hdr-link { display: flex; gap: var(--s3); padding: var(--s3) 0; font: 300 var(--t-h2)/1.1 var(--serif); letter-spacing: -0.02em; color: var(--text); }
+.pf-root .hdr-sheet .hdr-link.is-active { color: var(--accent); }
+.pf-root .hdr-sheet .hdr-num { font: 500 var(--t-label)/1 var(--mono); }
+
+@media (max-width: 63.99rem) {
+  .pf-root .hdr-nav { display: none; }
+  .pf-root .hdr-actions { margin-left: auto; }
+  .pf-root .pf-menu-btn { display: inline-flex; }
+}
+@media (min-width: 64rem) {
+  .pf-root .hdr-sheet { display: none; }
+}
+@media (max-width: 34.99rem) {
+  .pf-root .hdr-inner { gap: var(--s2); }
+  .pf-root .hdr-world-long { display: none; }
+  .pf-root .hdr-world-short { display: inline; }
+}
+@media (max-width: 24.99rem) {
+  .pf-root .hdr-menu-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-root .pf-header, .pf-root .hdr-burger span { transition: none; }
+}

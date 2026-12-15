@@ -36,15 +36,14 @@ export function ModeLink({
 export function ContinueHint() {
   const mode = useMode();
   return (
-    <p className="pf-continue" aria-live="polite">
+    <p className="gt-continue" aria-live="polite">
       {mode ? (
         <>
-          <span className="pf-continue-dot" aria-hidden="true" />
           Welcome back.{' '}
-          <ModeLink mode={mode} href={mode === 'world' ? '/world' : '/portfolio'} className="pf-link">
+          <ModeLink mode={mode} href={mode === 'world' ? '/world' : '/portfolio'} className="link">
             Continue in {mode === 'world' ? 'the world' : 'the portfolio'}
           </ModeLink>
-          <span className="pf-continue-note"> or choose again below.</span>
+          <span> or choose again below.</span>
         </>
       ) : null}
     </p>
@@ -57,7 +56,7 @@ export function RememberPortfolio() {
   return null;
 }
 
-/** Paints the document (overscroll, scrollbar) in parchment while a portfolio-mode page is mounted. */
+/** Paints the document (overscroll, scrollbar) in the portfolio ground while a portfolio-mode page is mounted. */
 export function PaperDocument() {
   useEffect(() => {
     const html = document.documentElement;

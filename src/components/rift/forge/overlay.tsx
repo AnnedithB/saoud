@@ -27,6 +27,8 @@ type Kit = {
   timeline: typeof import('./timeline');
   capture: typeof import('./capture');
   estimate: (href: string, W: number, H: number) => Landing;
+  /** false when the land could not be built: cross with the veil instead */
+  prepare: () => Promise<boolean>;
 };
 
 type Run = {
@@ -104,23 +106,6 @@ export function RiftOverlay() {
             noGl = true;
             return null;
           }
-          await new Promise<void>((r) => setTimeout(r, 0));
-          const t0 = performance.now();
-          const data = terrain.buildTerrainData();
-          if (performance.now() - t0 > SLOW_BUILD_MS) slowCpu = true;
-          forge.setTerrain(data);
-          // allocate the drawing buffer and compile the pipelines now, not on the click
-          if (!cur) {
-            const W = window.innerWidth;
-            const H = window.innerHeight;
-            forge.setSize(W, H, pixelRatio());
-            forge.setShatter(shatter.buildShatter(W, H, { x: W / 2, y: H / 2 }, small));
-            forge.draw({ te: 0.9, clock: 0, click: { x: W / 2, y: H / 2 }, landing: { left: 0, top: 0, width: W, height: H, x0: 30, y0: 20, ppt: 64 }, kick: false, impact: 0 });
-            forge.draw({ te: 1.9, clock: 0, click: { x: W / 2, y: H / 2 }, landing: { left: 0, top: 0, width: W, height: H, x0: 30, y0: 20, ppt: 64 }, kick: false, impact: 0 });
-            forge.clear();
-          }
-          // the real town art replaces the painted stand-in as soon as it is baked
-          void aerial.buildAerial().then((c) => forge.setAerial(c)).catch(() => {});
           // where the town camera will sit for this link, by the same sums the engine uses
           const estimate = (href: string, W: number, H: number): Landing => {
             const v = view.computeView(W, H, window.devicePixelRatio || 1, 0);
@@ -140,7 +125,38 @@ export function RiftOverlay() {
             const camY = Math.max(0, Math.min(map.TH * TILE - v.H, y - 12 - v.H / 2));
             return { left: 0, top: 0, width: v.W * v.S, height: v.H * v.S, x0: camX / TILE, y0: camY / TILE, ppt: v.S * TILE };
           };
-          return { forge, shatter, timeline, capture, estimate };
+          let prepared: Promise<boolean> | null = null;
+          /** the land: a height field and the town from above. Only once someone means to cross. */
+          const prepare = () =>
+            (prepared ??= (async () => {
+              // let the fault line reach the screen before the main thread is taken (rAF stalls in a hidden tab)
+              await new Promise<void>((r) => {
+                requestAnimationFrame(() => setTimeout(r, 0));
+                setTimeout(r, 120);
+              });
+              const t0 = performance.now();
+              const data = terrain.buildTerrainData();
+              if (performance.now() - t0 > SLOW_BUILD_MS) slowCpu = true;
+              forge.setTerrain(data);
+              // the real town art replaces the painted stand-in as soon as it is baked
+              void aerial.buildAerial().then((c) => forge.setAerial(c)).catch(() => {});
+              // compile the pipelines now, not on the click
+              if (!cur) {
+                const W = window.innerWidth;
+                const H = window.innerHeight;
+                const mock = { left: 0, top: 0, width: W, height: H, x0: 30, y0: 20, ppt: 64 };
+                forge.setSize(W, H, pixelRatio());
+                forge.setShatter(shatter.buildShatter(W, H, { x: W / 2, y: H / 2 }, small));
+                for (const te of [0.9, 1.9]) forge.draw({ te, clock: 0, click: { x: W / 2, y: H / 2 }, landing: mock, kick: false, impact: 0 });
+                forge.clear();
+              }
+              return true;
+            })().catch((e) => {
+              console.warn('rift: could not build the land', e);
+              prepared = null; // the next sign of intent tries again
+              return false;
+            }));
+          return { forge, shatter, timeline, capture, estimate, prepare };
         } catch (e) {
           console.warn('rift: falling back to a veil', e);
           noGl = true;
@@ -149,7 +165,7 @@ export function RiftOverlay() {
       })().then((k) => (kit = k)));
 
     const warm = (kind: 'enter' | 'exit') => {
-      if (!reduceMq.matches) void loadKit();
+      if (!reduceMq.matches) void loadKit().then((k) => k?.prepare());
       if (kind === 'enter') {
         routerRef.current.prefetch('/world');
         void import('@/components/world/town');
@@ -417,22 +433,19 @@ export function RiftOverlay() {
       window.addEventListener('wheel', block, { passive: false });
       window.addEventListener('touchmove', block, { passive: false });
 
-      // if the renderer is not ready yet, the fault line opens at once, so the click is never silent
-      const pending =
-        !reduceMq.matches && !noGl && !kit
-          ? window.setTimeout(() => {
-              root.hidden = false;
-              root.dataset.veil = 'pending';
-            }, 90)
-          : 0;
+      // if the land is not ready yet, the fault line opens at once, so the click is never silent
+      if (!reduceMq.matches && !noGl && !(kit && kit.forge.hasTerrain)) {
+        root.hidden = false;
+        root.dataset.veil = 'pending';
+      }
       const k = reduceMq.matches || noGl ? null : await loadKit();
-      window.clearTimeout(pending);
+      const ready = k ? await k.prepare() : false;
       if (cur !== r) return;
       if (root.dataset.veil === 'pending') {
         root.hidden = true;
         delete root.dataset.veil;
       }
-      if (!k || k.forge.lost() || (!enter && !town)) {
+      if (!k || !ready || k.forge.lost() || (!enter && !town)) {
         html.dataset.rift = req.kind;
         veil(r);
         return;
@@ -503,14 +516,24 @@ export function RiftOverlay() {
     let early = 0;
     const onSign = () => {
       signs.forEach((n) => window.removeEventListener(n, onSign));
+      // only fetch the code. Compiling shaders and building the town wait for a crossing link to be
+      // hovered, focused or touched, so someone just reading the page never pays for them.
       const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 200));
       early = window.setTimeout(() => idle(() => {
         const a = document.querySelector<HTMLElement>('a[data-rift]');
-        if (a && !reduceMq.matches) void loadKit();
+        if (a && !reduceMq.matches)
+          void Promise.all([import('./renderer'), import('./shatter'), import('./timeline'), import('./capture'), import('./terrain'), import('./aerial')]).catch(() => {});
       }), 900);
     };
     signs.forEach((n) => window.addEventListener(n, onSign, { passive: true }));
-    if (debug) (window as unknown as { __rift?: { freeze: (v: number | null) => void } }).__rift = { freeze: (v) => void (frozen = v) };
+    if (debug)
+      Object.assign(window, {
+        __rift: {
+          freeze: (v: number | null) => void (frozen = v),
+          hasTerrain: () => !!kit?.forge.hasTerrain,
+          snapshot: async () => (await kit?.capture.capturePage(1))?.toDataURL(),
+        },
+      });
 
     document.addEventListener('click', onClick, true);
     document.addEventListener('pointerover', onWarm, { passive: true });

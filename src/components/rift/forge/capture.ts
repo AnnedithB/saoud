@@ -65,7 +65,7 @@ export async function capturePage(scale: number): Promise<HTMLCanvasElement> {
   const g = cv.getContext('2d')!;
   g.scale(scale, scale);
   const bg = getComputedStyle(document.body).backgroundColor;
-  g.fillStyle = clear(bg) ? '#141127' : bg;
+  g.fillStyle = clear(bg) ? '#0e1110' : bg;
   g.fillRect(0, 0, W, H);
 
   const range = document.createRange();
@@ -90,10 +90,29 @@ export async function capturePage(scale: number): Promise<HTMLCanvasElement> {
         g.fillStyle = s.backgroundColor;
         g.fillRect(r.left, r.top, r.width, r.height);
       }
-      const before = el.matches('.pf-btn, .pf-cta-face, .pf-copy, .pf-fingerpost') ? getComputedStyle(el, '::before') : null;
-      if (before && before.content !== 'none' && before.position === 'absolute' && before.top === '0px' && before.left === '0px' && !clear(before.backgroundColor) && parseFloat(before.width) > r.width * 0.9) {
-        g.fillStyle = before.backgroundColor;
-        g.fillRect(r.left, r.top, r.width, r.height);
+      // buttons draw their fill or their outline on ::before, so the box itself looks empty
+      const before = el.matches('.btn, .pf-cta-face') ? getComputedStyle(el, '::before') : null;
+      if (before && before.content !== 'none' && before.position === 'absolute' && before.top === '0px' && before.left === '0px' && parseFloat(before.width) > r.width * 0.9) {
+        if (!clear(before.backgroundColor)) {
+          g.fillStyle = before.backgroundColor;
+          if (before.clipPath === 'none') g.fillRect(r.left, r.top, r.width, r.height);
+          else {
+            // the finger-post shape of the solid button
+            const tip = 12;
+            g.beginPath();
+            g.moveTo(r.left, r.top);
+            g.lineTo(r.right - tip, r.top);
+            g.lineTo(r.right, r.top + r.height / 2);
+            g.lineTo(r.right - tip, r.bottom);
+            g.lineTo(r.left, r.bottom);
+            g.closePath();
+            g.fill();
+          }
+        } else if (parseFloat(before.borderTopWidth) > 0 && !clear(before.borderTopColor)) {
+          g.strokeStyle = before.borderTopColor;
+          g.lineWidth = 1;
+          g.strokeRect(r.left + 0.5, r.top + 0.5, r.width - 1, r.height - 1);
+        }
       }
       const sides: [string, string, number, number, number, number][] = [
         [s.borderTopWidth, s.borderTopColor, r.left, r.top, r.width, 1],

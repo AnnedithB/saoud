@@ -6,8 +6,18 @@ import { PaperDocument, RememberPortfolio } from '@/components/portfolio/landing
 import { Cameo } from '@/components/portfolio/cameo/cameo';
 import { SiteHeader } from '@/components/portfolio/site-header';
 import { SiteFooter } from '@/components/portfolio/sections';
-import '@/components/portfolio/portfolio.css';
-import '@/components/portfolio/portfolio-v7.css';
+import '@/components/portfolio/css/tokens.css';
+import '@/components/portfolio/css/base.css';
+import '@/components/portfolio/css/header.css';
+import '@/components/portfolio/css/hero.css';
+import '@/components/portfolio/css/about.css';
+import '@/components/portfolio/css/experience.css';
+import '@/components/portfolio/css/projects.css';
+import '@/components/portfolio/css/skills.css';
+import '@/components/portfolio/css/contact.css';
+import '@/components/portfolio/css/quote.css';
+import '@/components/portfolio/css/footer.css';
+import '@/components/portfolio/css/cameo.css';
 
 export const metadata: Metadata = {
   title: `Portfolio | ${site.title}`,
@@ -16,7 +26,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#141127',
+  themeColor: '#0e1110',
   colorScheme: 'dark',
 };
 

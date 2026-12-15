@@ -1,0 +1,64 @@
+/* Shared building blocks. Every section uses these, so the page reads as one document. */
+.pf-root {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  background: var(--ground);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: var(--t-body);
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.pf-root ::selection { background: var(--accent); color: var(--on-accent); }
+.pf-root :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 1px; }
+.pf-root [id] { scroll-margin-top: calc(var(--header-h) + var(--s3)); }
+.pf-root main:focus { outline: none; }
+.pf-skip { position: fixed; left: var(--s2); top: var(--s2); z-index: 100; padding: var(--s1) var(--s2); background: var(--accent); color: var(--on-accent); transform: translateY(-200%); }
+.pf-skip:focus { transform: none; }
+
+/* layout */
+.pf-wrap { width: 100%; max-width: calc(var(--max) + var(--gutter) * 2); margin-inline: auto; padding-inline: var(--gutter); }
+.sec { position: relative; background: var(--ground); color: var(--text); padding-block: var(--section-y); }
+.sec-alt { background: var(--surface); }
+.sec + .sec { border-top: 1px solid var(--rule); }
+
+/* type */
+.pf-mono { font-family: var(--mono); letter-spacing: 0.02em; }
+.pf-it { font-family: var(--serif-i); font-style: italic; font-weight: 300; letter-spacing: -0.02em; color: var(--accent); }
+.label { margin: 0; font: 500 var(--t-label)/1.5 var(--mono); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--accent); }
+.h2 { margin: 0; max-width: 18ch; font: 300 var(--t-h2)/1.06 var(--serif); letter-spacing: -0.03em; text-wrap: balance; }
+.h3 { margin: 0; font: 300 var(--t-h3)/1.15 var(--serif); letter-spacing: -0.02em; }
+.lede { margin: 0; font-size: var(--t-lede); line-height: 1.55; color: var(--text); text-wrap: pretty; }
+.muted { color: var(--text-mut); }
+
+/* THE section opener: a label on a copper rule, then the heading. Used once per section, always the same. */
+.opener { display: grid; gap: var(--s3); margin-bottom: var(--s6); }
+.opener-label { display: flex; align-items: center; gap: var(--s2); }
+.opener-label::after { content: ''; flex: 0 0 var(--s6); height: 1px; background: var(--accent); }
+
+/* actions: exactly three kinds */
+.btn {
+  position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: var(--s1);
+  min-height: 2.875rem; padding: 0.65rem 1.25rem; border: 0; background: none; cursor: pointer;
+  font: 500 0.875rem/1.2 var(--mono); letter-spacing: 0.02em; text-decoration: none; color: var(--text);
+}
+.btn::before { content: ''; position: absolute; inset: 0; z-index: -1; border: 1px solid var(--rule-strong); transition: border-color 0.2s, background-color 0.2s; }
+.btn:hover::before { border-color: var(--accent); }
+.btn-solid { color: var(--on-accent); padding-right: calc(1.25rem + var(--tip)); }
+.btn-solid::before { border: 0; background-color: var(--accent); clip-path: polygon(0 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, 0 100%); }
+.btn-solid:hover::before { background-color: var(--ember); }
+.btn-icon { display: inline-block; transition: transform 0.25s var(--ease); }
+.btn:hover .btn-icon, .link:hover .btn-icon { transform: translateX(3px); }
+.link { display: inline-flex; align-items: center; gap: var(--s1); color: var(--text); text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 0.3em; transition: color 0.2s; }
+.link:hover { color: var(--accent); text-decoration-thickness: 2px; }
+
+/* scroll reveal (the Reveal component sets data-pending on blocks below the fold) */
+.pf-reveal { transition: transform 0.7s var(--ease), opacity 0.6s ease var(--d, 0s); }
+.pf-reveal[data-pending] { opacity: 0; transform: translateY(12px); transition: none; }
+@media (prefers-reduced-motion: reduce) { .pf-reveal, .pf-reveal[data-pending] { opacity: 1; transform: none; transition: none; } }
+/* a link target that was jumped to */
+.pf-root [data-flash] { animation: flash 2s var(--ease); }
+@keyframes flash { 0%, 100% { box-shadow: inset 0 0 0 0 transparent; } 20% { box-shadow: inset 4px 0 0 0 var(--accent); } }

@@ -1,0 +1,72 @@
+/* The entry gate: a title block and two equal plates. Everything is under .pf-root.gt so it cannot reach the portfolio. */
+.pf-root.gt .gt-main { flex: 1; display: flex; }
+.pf-root.gt .gt-wrap { display: flex; flex-direction: column; justify-content: center; gap: var(--s4); padding-block: var(--s3) var(--s4); }
+
+.pf-root .gt-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+.pf-root .gt-legend { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s2); margin: 0; padding-bottom: var(--s2); border-bottom: 1px solid var(--rule); }
+.pf-root .gt-name { font: 400 1.25rem/1.3 var(--serif); letter-spacing: -0.01em; }
+.pf-root .gt-title { margin: 0; max-width: 16ch; font: 300 var(--t-display)/1 var(--serif); letter-spacing: -0.04em; text-wrap: balance; }
+.pf-root .gt-aside { display: grid; gap: var(--s1); align-content: end; }
+.pf-root .gt-continue { margin: 0; font-size: 0.9375rem; color: var(--text-mut); }
+
+.pf-root .gt-doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(var(--s3), 4vw, var(--s6)); }
+.pf-root .v7-door { display: grid; grid-template-rows: auto 1fr; gap: var(--s3); color: var(--text); text-decoration: none; }
+.pf-root .v7-door:focus-visible { outline: none; }
+/* a plate with a double neat line, the same as the map in the portfolio */
+.pf-root .gt-frame {
+  position: relative; display: block; height: clamp(12rem, 30svh, 22rem); overflow: hidden; background: var(--ground);
+  border: 1px solid var(--copper); outline: 3px solid var(--copper); outline-offset: 6px; margin: 9px 9px 0;
+  transition: outline-color 0.2s, border-color 0.2s;
+}
+.pf-root .v7-door:hover .gt-frame { border-color: var(--copper-lit); outline-color: var(--copper-lit); }
+.pf-root .v7-door:focus-visible .gt-frame { border-color: var(--focus); outline-color: var(--focus); outline-width: 4px; }
+.pf-root .gt-text { display: grid; align-content: start; gap: var(--s1); }
+.pf-root .gt-door-title { justify-self: start; text-decoration: underline; text-decoration-color: transparent; text-decoration-thickness: 1px; text-underline-offset: 0.2em; transition: text-decoration-color 0.2s; }
+.pf-root .v7-door:hover .gt-door-title, .pf-root .v7-door:focus-visible .gt-door-title { text-decoration-color: var(--accent); }
+.pf-root .gt-desc { max-width: 26rem; font-size: 0.9375rem; line-height: 1.55; }
+
+/* left plate: the engraving */
+.pf-root .gt-frame .atl-door { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pf-root .gt-frame .atl-door path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.pf-root .gt-frame .atl-rules { stroke: var(--verdigris); stroke-width: 2.4; opacity: 0.85; }
+.pf-root .gt-frame .atl-shore { stroke: var(--verdigris-lit); stroke-width: 4; }
+.pf-root .gt-frame .atl-sound { stroke: var(--verdigris-lit); stroke-width: 2; opacity: 0.6; }
+.pf-root .gt-frame .atl-hatch { stroke: var(--copper); stroke-width: 2.2; }
+.pf-root .gt-frame .atl-hill { stroke: var(--copper-lit); stroke-width: 3.2; }
+.pf-root .gt-frame .atl-summit { stroke: var(--copper); stroke-width: 2; }
+.pf-root .gt-frame .atl-road-edge { stroke: var(--copper); stroke-width: 11; }
+.pf-root .gt-frame .atl-road { stroke: var(--ground); stroke-width: 6.5; }
+.pf-root .gt-frame .atl-circuit { stroke: var(--copper-lit); stroke-width: 3; }
+.pf-root .gt-frame .atl-race { stroke: var(--copper-lit); stroke-width: 2.6; stroke-dasharray: 1 9; }
+.pf-root .gt-frame .atl-door .atl-house { fill: var(--ground); stroke: var(--copper); stroke-width: 2.6; }
+.pf-root .gt-frame .atl-mk-dot { fill: var(--ground); stroke: var(--copper-lit); stroke-width: 3.5; }
+.pf-root .gt-frame .atl-mk-n { fill: var(--text); font: 500 30px var(--serif); font-variant-numeric: lining-nums; }
+
+/* right plate: the live corner of the town (the canvas is sized from this box) */
+.pf-root .gt-frame .pf-vignette { position: absolute; inset: 0; overflow: hidden; background: var(--inset); }
+.pf-root .gt-frame .pf-vignette-canvas { display: block; image-rendering: pixelated; opacity: 0; transition: opacity 0.6s; }
+.pf-root .gt-frame .pf-vignette-canvas[data-ready] { opacity: 1; }
+
+.pf-root .gt-foot { border-top: 1px solid var(--rule); }
+.pf-root .gt-foot-in { display: flex; flex-wrap: wrap; gap: 0 var(--s4); padding-block: var(--s1); font-size: 0.8125rem; }
+.pf-root .gt-foot .link { min-height: 2.75rem; overflow-wrap: anywhere; }
+
+@media (min-width: 64rem) {
+  .pf-root .gt-head { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); column-gap: var(--s5); }
+  .pf-root .gt-legend { grid-column: 1 / -1; }
+  .pf-root .gt-aside { align-self: end; justify-self: end; padding-bottom: 0.6em; }
+  .pf-root .gt-aside .lede { white-space: nowrap; font-size: 1.125rem; }
+  .pf-root .gt-continue { min-height: 3.4rem; }
+  .pf-root .gt-title { font-size: min(var(--t-display), 5.5vw, 9.5svh); }
+}
+
+/* phones: the two doors stack, each a small plate beside its words */
+@media (max-width: 44.99rem) {
+  .pf-root.gt .gt-wrap { gap: var(--s4); }
+  .pf-root .gt-doors { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+  .pf-root .v7-door { grid-template-rows: auto; gap: var(--s2); }
+  .pf-root .gt-frame { height: clamp(6.5rem, 15svh, 9rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-root .gt-frame, .pf-root .gt-frame .pf-vignette-canvas, .pf-root .gt-door-title { transition: none; }
+}

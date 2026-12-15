@@ -22,7 +22,7 @@ function flush() {
 
 /**
  * The surveyor's reveal: type rises 12px and fades in, and any `.pf-rule` inside draws along its
- * length (all in CSS, keyed off `data-pending`; see portfolio.css).
+ * length (all in CSS, keyed off `data-pending`; see css/base.css).
  * Progressive: the server HTML is fully visible; only blocks that start below the fold are marked
  * pending (after hydration) and released as they scroll into view. Reduced motion: nothing is touched.
  */

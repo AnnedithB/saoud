@@ -18,8 +18,8 @@ export const PAL: Readonly<Record<string, string>> = {
   g: '#2e6a2c', G: '#4c9a34', h: '#7bc246', H: '#b6e26c',
   // foliage
   f: '#204a2a', F: '#3a7a36', j: '#5fa642', J: '#9dd25c',
-  // blossom
-  p: '#a8406a', P: '#e2789e', q: '#f6aec8', Q: '#ffe2ee',
+  // blossom: coral and apricot (the ramps named 'pink': Belle, blossom trees, flowers)
+  p: '#a2402f', P: '#d97a5c', q: '#f2b195', Q: '#ffe4d4',
   // water
   b: '#1d4c88', B: '#2e84c4', c: '#3ec0d6', C: '#92eaf0', W: '#ffffff',
   // stone
@@ -38,12 +38,12 @@ export const PAL: Readonly<Record<string, string>> = {
   '3': '#b8322e', '4': '#ea574a', '5': '#f2c230', '6': '#ffe680',
   // skin / cloth
   '7': '#f4c69c', '8': '#c88a60', '9': '#3a5ea8', '0': '#6a86d8',
-  // violet (Prismix)
-  X: '#6c46a8', Y: '#b08ae2',
+  // verdigris (the ramps named 'violet': Prismix roof, a few trees and crystals)
+  X: '#1f6f66', Y: '#6cc4b0',
   // iteration 4 additions (orchestrator)
   R: '#d49a6a', '1': '#b07648', '2': '#845333', // warm-brown skin: light, mid, shadow
   '!': '#1c1b22', '#': '#2c2a35', $: '#45414f', // cloth black: dark, mid, light
-  '%': '#45306e', // dark violet (violet roof shadows)
+  '%': '#154a47', // dark verdigris (roof shadows)
   '&': '#bd5734', // mid terracotta (between z and Z)
   '*': '#d68b37', // mid ochre (between v and w)
   '+': '#d9786c', // lip / blush

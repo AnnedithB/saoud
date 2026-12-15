@@ -40,7 +40,7 @@ export function CaseIndex({ items }: { items: readonly Item[] }) {
 
   return (
     <nav aria-label="Field report sections" className="pf-case-index">
-      <p className="pf-label pf-mono">Field report</p>
+      <p className="label">Field report</p>
       <ol role="list">
         {items.map((it) => (
           <li key={it.id}>

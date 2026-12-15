@@ -21,7 +21,7 @@ export function CopyEmail({ email }: { email: string }) {
   };
 
   return (
-    <button type="button" className="pf-copy" onClick={copy} data-state={state}>
+    <button type="button" className="btn pf-copy" onClick={copy} data-state={state}>
       <span aria-hidden="true" className="pf-copy-icon" />
       <span aria-live="polite">
         {state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy failed: select the address' : 'Copy address'}

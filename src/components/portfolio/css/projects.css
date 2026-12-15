@@ -1,0 +1,222 @@
+/*
+ * Project plates and the transit line. Loaded by the home page (sections/projects.tsx) and by the case
+ * study route, which shares the plate language. Colour comes only from tokens.css.
+ */
+
+/* ---------------------------------------------------------------- plates */
+.pf-root [data-plate='belle'] { --plate: var(--plate-belle); }
+.pf-root [data-plate='justjobs'] { --plate: var(--plate-justjobs); }
+.pf-root [data-plate='holiday-upsell'] { --plate: var(--plate-holiday-upsell); }
+.pf-root [data-plate='fileconverter'] { --plate: var(--plate-fileconverter); }
+.pf-root [data-plate='autest'] { --plate: var(--plate-autest); }
+.pf-root [data-plate='prismix'] { --plate: var(--plate-prismix); }
+
+/*
+ * Anything printed on a plate. Text is --text; the light accent is a pale copper-bone mix, because
+ * --copper-lit alone does not reach 4.5:1 on most plates. One texture only: a faint survey grid.
+ */
+.pf-root .pf-onplate {
+  --plate-accent: color-mix(in srgb, var(--copper-lit) 25%, var(--bone));
+  --plate-grid: color-mix(in srgb, var(--text) 5%, transparent);
+  --transit-line: var(--plate-accent);
+  --transit-fill: var(--plate, var(--surface));
+  color: var(--text);
+  background:
+    linear-gradient(var(--plate-grid) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, var(--plate-grid) 1px, transparent 1px) 0 0 / 24px 24px,
+    var(--plate, var(--surface));
+}
+.pf-root .pf-onplate .label { color: var(--plate-accent); }
+.pf-root .pf-onplate .link { text-decoration-color: var(--plate-accent); }
+.pf-root .pf-onplate .link:hover { color: var(--plate-accent); }
+
+/* ghost plate number, on the side the building stands */
+.pf-root .pf-onplate[data-no]::after {
+  content: attr(data-no);
+  position: absolute;
+  z-index: -2;
+  top: var(--s1);
+  right: var(--gutter);
+  font: 300 clamp(6rem, 18vw, 17rem)/1 var(--serif);
+  letter-spacing: -0.06em;
+  color: color-mix(in srgb, var(--text) 8%, transparent);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ---------------------------------------------------------------- the section */
+.pf-root .pf-projects-sec { padding-bottom: 0; }
+.pf-root .pf-projects { list-style: none; margin: 0; padding: 0; }
+/* Plates below the fold are not styled, laid out or painted until they are near the viewport. */
+.pf-root .pf-project { display: block; content-visibility: auto; contain-intrinsic-size: auto 46rem; }
+.pf-root .pf-project[id] { scroll-margin-top: var(--header-h); }
+
+.pf-root .pf-band {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  isolation: isolate;
+  border-top: 1px solid var(--rule);
+}
+.pf-root .pf-band-inner { padding-block: clamp(2.5rem, 2rem + 3vw, 5rem) clamp(3rem, 2rem + 4vw, 5.5rem); }
+.pf-root .pf-band-text { min-width: 0; }
+.pf-root .pf-band-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-bottom: var(--s3); }
+.pf-root .pf-band-rule {
+  width: var(--s5);
+  height: 1px;
+  background: currentColor;
+  opacity: 0.55;
+  transform-origin: left;
+  transition: transform 1.1s var(--ease) 0.15s;
+}
+.pf-root .pf-reveal[data-pending] .pf-band-rule { transform: scaleX(0); }
+.pf-root .pf-band-name {
+  margin: 0;
+  max-width: 11ch;
+  font: 300 clamp(2.6rem, 0.9rem + 7.4vw, 6.25rem)/0.96 var(--serif);
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+.pf-root .pf-band-tagline {
+  margin: var(--s2) 0 0;
+  font: italic 300 var(--t-h3)/1.3 var(--serif-i);
+  color: var(--plate-accent);
+}
+.pf-root .pf-band-problem { margin: var(--s3) 0 0; max-width: 34rem; font-size: var(--t-lede); line-height: 1.55; text-wrap: pretty; }
+.pf-root .pf-band .pf-transit { margin-top: var(--s4); }
+.pf-root .pf-band-go { margin: var(--s4) 0 0; }
+
+/*
+ * The whole plate is one link. The <a> stays unpositioned so its ::after stretches over the band;
+ * the inner span is the visible .btn.
+ */
+.pf-root .pf-cta { text-decoration: none; }
+.pf-root .pf-cta::after { content: ''; position: absolute; inset: 0; z-index: 3; }
+.pf-root .pf-cta:focus-visible { outline: none; }
+.pf-root .pf-cta:focus-visible::after { outline: 3px solid var(--focus); outline-offset: -10px; }
+.pf-root .pf-band:hover .pf-cta-face::before,
+.pf-root .pf-cta:focus-visible .pf-cta-face::before { background-color: var(--ember); }
+.pf-root .pf-band:hover .pf-cta-face .btn-icon,
+.pf-root .pf-cta:focus-visible .btn-icon { transform: translateX(3px); }
+
+/* ---------------------------------------------------------------- the building, bleeding off the plate */
+.pf-root .pf-band-art {
+  position: relative;
+  order: -1;
+  z-index: -1;
+  height: clamp(17rem, 78vw, 24rem);
+  overflow: clip;
+  pointer-events: none;
+}
+.pf-root .pf-portrait-band { position: absolute; inset: 1.5rem 0 -2.5rem; display: grid; place-items: end center; }
+.pf-root .pf-portrait-canvas {
+  display: block;
+  image-rendering: pixelated;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.5s, transform 0.7s var(--ease);
+}
+.pf-root .pf-portrait-canvas[data-ready] { opacity: 1; transform: none; }
+.pf-root .pf-band:hover .pf-portrait-canvas[data-ready] { transform: translateY(-6px); }
+
+@media (min-width: 900px) {
+  .pf-root .pf-band { display: block; min-height: 34rem; }
+  .pf-root .pf-band-inner { display: flex; align-items: center; min-height: 34rem; }
+  .pf-root .pf-band-text { width: 54%; }
+  .pf-root .pf-band-name { font-size: clamp(2.6rem, 7vw, 6.25rem); }
+  .pf-root .pf-band-art { position: absolute; order: 0; top: 0; bottom: 0; right: -2%; width: 47%; height: auto; }
+  .pf-root .pf-portrait-band { inset: 4rem 0 -3rem; }
+  .pf-root .pf-project:nth-child(even) .pf-band-art { right: auto; left: -2%; }
+  .pf-root .pf-project:nth-child(even) .pf-band-text { margin-left: auto; }
+  .pf-root .pf-project:nth-child(even) .pf-band::after { right: auto; left: var(--gutter); }
+}
+
+/* Parallax: progressive enhancement only. Browsers without scroll timelines keep the art still. */
+@keyframes pf-par { from { transform: translateY(44px); } to { transform: translateY(-44px); } }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pf-root .pf-band-art .pf-portrait-band { animation: pf-par linear both; animation-timeline: view(); animation-range: cover 0% cover 100%; }
+  }
+}
+
+/* ---------------------------------------------------------------- transit line (the stack) */
+.pf-root .pf-transit {
+  --st-col: 9.5rem;
+  --st-mark: 0.9rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+}
+.pf-root .pf-transit-lg { --st-col: 11rem; --st-mark: 1.1rem; }
+.pf-root .pf-st {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.65rem;
+  min-height: 2rem;
+  min-width: 0;
+}
+.pf-root .pf-st-mark {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: center;
+  z-index: 1;
+  width: var(--st-mark);
+  height: var(--st-mark);
+  background: var(--transit-fill, var(--ground));
+  border: 3px solid var(--text);
+  transform: rotate(45deg);
+  transition: transform 0.5s var(--ease) calc(0.2s + var(--i, 0) * 0.08s), border-color 0.25s;
+}
+.pf-root .pf-st:first-child .pf-st-mark,
+.pf-root .pf-st:last-child .pf-st-mark { background: var(--text); }
+.pf-root .pf-st-seg {
+  position: absolute;
+  left: calc(0.8rem - 1.5px);
+  top: 50%;
+  z-index: 0;
+  width: 3px;
+  height: 100%;
+  background: var(--transit-line, var(--accent));
+  transform-origin: top;
+  transition: transform 0.6s var(--ease) calc(0.2s + var(--i, 0) * 0.08s);
+}
+.pf-root .pf-st:last-child .pf-st-seg { display: none; }
+.pf-root .pf-st-name {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  transition: opacity 0.5s var(--ease) calc(0.3s + var(--i, 0) * 0.08s);
+}
+.pf-root .pf-transit-lg .pf-st-name { font-size: 0.9375rem; }
+.pf-root .pf-reveal[data-pending] .pf-st-seg { transform: scaleY(0); }
+.pf-root .pf-reveal[data-pending] .pf-st-mark { transform: rotate(45deg) scale(0); }
+.pf-root .pf-reveal[data-pending] .pf-st-name { opacity: 0; }
+.pf-root .pf-band:hover .pf-st-mark { border-color: var(--plate-accent); }
+
+@media (min-width: 560px) {
+  .pf-root .pf-transit { grid-template-columns: repeat(var(--n), minmax(0, var(--st-col))); padding-block: 0.25rem; }
+  .pf-root .pf-st { grid-template-columns: none; grid-template-rows: 1fr 1.5rem 1fr; column-gap: 0; min-height: 0; }
+  .pf-root .pf-st-mark { grid-column: 1; grid-row: 2; align-self: center; }
+  .pf-root .pf-st-seg { position: static; grid-column: 1; grid-row: 2; align-self: center; justify-self: start; margin-left: 50%; width: 100%; height: 3px; transform-origin: left; }
+  .pf-root .pf-reveal[data-pending] .pf-st-seg { transform: scaleX(0); }
+  .pf-root .pf-st-name { grid-column: 1; justify-self: center; width: max-content; max-width: calc(200% - 0.9rem); text-align: center; }
+  .pf-root .pf-st:nth-child(odd) .pf-st-name { grid-row: 1; align-self: end; padding-bottom: 0.4rem; }
+  .pf-root .pf-st:nth-child(even) .pf-st-name { grid-row: 3; align-self: start; padding-top: 0.4rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-root .pf-portrait-canvas,
+  .pf-root .pf-band-rule,
+  .pf-root .pf-st-mark,
+  .pf-root .pf-st-seg,
+  .pf-root .pf-st-name { transition: none; }
+  .pf-root .pf-portrait-canvas { transform: none; }
+  .pf-root .pf-band:hover .pf-portrait-canvas[data-ready] { transform: none; }
+}

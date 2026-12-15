@@ -51,11 +51,11 @@ export function WorldVignette() {
       await slice();
       const trees = [tree('round', 2)];
       await slice();
-      trees.push(tree('blossom', 4));
+      trees.push(tree('round', 4));
       await slice();
       trees.push(tree('fruit', 1));
       await slice();
-      const deco = [flowers(1), flowers(4), bush(3), bush(5, true)];
+      const deco = [flowers(2), flowers(4), bush(3), bush(6)];
       await slice();
       if (cancelled) return;
 

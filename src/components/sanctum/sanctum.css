@@ -11,8 +11,8 @@
   inset: -18%;
   background:
     radial-gradient(38% 30% at 50% 40%, rgba(251, 181, 76, 0.2), transparent 70%),
-    radial-gradient(28% 24% at 22% 66%, rgba(232, 105, 95, 0.15), transparent 70%),
-    radial-gradient(28% 24% at 80% 72%, rgba(62, 192, 214, 0.13), transparent 70%);
+    radial-gradient(28% 24% at 22% 66%, rgba(200, 116, 58, 0.17), transparent 70%),
+    radial-gradient(28% 24% at 80% 72%, rgba(47, 156, 142, 0.18), transparent 70%);
   opacity: 0; visibility: hidden; transition: opacity 1.8s ease 0.2s, visibility 0s linear 2s;
   animation: sanct-breathe 12s ease-in-out infinite alternate; animation-play-state: paused;
 }
@@ -49,11 +49,11 @@
 .sanct-ur {
   color: #fff3d6;
   text-shadow:
-    0 0 1px rgba(10, 8, 24, 0.9),
-    0 2px 0 rgba(10, 8, 24, 0.55),
+    0 0 1px rgba(6, 12, 11, 0.9),
+    0 2px 0 rgba(6, 12, 11, 0.55),
     0 0 0.35em rgba(251, 181, 76, 0.38),
     0 0 1.1em rgba(251, 181, 76, 0.2),
-    0 0 26px rgba(10, 8, 24, 0.7);
+    0 0 26px rgba(6, 12, 11, 0.7);
 }
 
 @media (prefers-reduced-motion: reduce) {

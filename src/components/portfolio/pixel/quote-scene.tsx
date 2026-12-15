@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 
 /**
- * Pixel-art dusk behind "A line I keep": a violet-to-gold sunset sky, icy green mountains with
+ * Pixel-art dusk behind "A line I keep": a teal-to-copper sunset sky, icy green mountains with
  * snow caps, pine-dusted foothills and a still lake that mirrors it all.
  *
  * The scene is composed around the text, measured from the DOM: the sky stays dark behind the
@@ -115,8 +115,8 @@ function measure(section: HTMLElement, k: number): Geo | null {
 
 function paintSky(buf: Uint32Array, g: Geo) {
   const { W, H, uB, L, sx, sy, sr } = g;
-  const DARK = ['#140f2e', '#1b1540', '#261a50', '#36205d', '#4b2565', '#662c6a'].map(P);
-  const WARM = ['#86356c', '#a8406b', '#c94f66', '#e3685b', '#f28a4f', '#f9ac4b', '#ffcd62'].map(P);
+  const DARK = ['#071112', '#0a191b', '#0d2427', '#103234', '#154240', '#23504a'].map(P);
+  const WARM = ['#3f5a4c', '#6b6244', '#96653c', '#c2703a', '#e08f45', '#f4ac4e', '#ffcd62'].map(P);
   const top = Math.max(4, uB - 2);
   const stops: [number, number][] = [];
   DARK.forEach((c, i) => stops.push([(i / (DARK.length - 1)) * top, c]));
@@ -301,8 +301,8 @@ function paintFoothills(land: Uint32Array, g: Geo, rand: () => number) {
 function paintLake(sky: Uint32Array, land: Uint32Array, g: Geo) {
   const { W, H, L, band } = g;
   const span = H - L;
-  const deepTop = rgb('#172240');
-  const deepBot = rgb('#0a121d');
+  const deepTop = rgb('#112a2c');
+  const deepBot = rgb('#071213');
   const fade = Math.max(3, g.tT - L - 1);
   for (let y = L; y < H; y++) {
     const d = y - L + 1;
@@ -319,7 +319,7 @@ function paintLake(sky: Uint32Array, land: Uint32Array, g: Geo) {
         const aq = Math.floor(a * 6 + th(x, y)) / 6;
         col = [lerp(deep[0], s[0] * 0.85, aq), lerp(deep[1], s[1] * 0.85, aq), lerp(deep[2], s[2] * 0.88, aq)];
       }
-      if (d > 2 && hash(Math.floor(x / 6), y) < 0.035) col = [col[0] + 6, col[1] + 9, col[2] + 14];
+      if (d > 2 && hash(Math.floor(x / 6), y) < 0.035) col = [col[0] + 6, col[1] + 12, col[2] + 12];
       land[y * W + x] = pk(col);
     }
   }
@@ -364,7 +364,7 @@ function makeCloud(rand: () => number, w: number, warm: boolean) {
   c.width = w;
   c.height = h;
   const ctx = c.getContext('2d')!;
-  const cols = warm ? ['#b04c72', '#e2807c', '#ffc49a'] : ['#2c2256', '#3e2a66', '#5e3b7a'];
+  const cols = warm ? ['#a9583a', '#dd8a5c', '#ffc49a'] : ['#14302f', '#1f4442', '#3a625a'];
   for (let r = 0; r < h; r++) {
     const inset = r === 0 ? w * lerp(0.25, 0.4, rand()) : r === h - 1 ? w * lerp(0.05, 0.15, rand()) : w * lerp(0, 0.1, rand());
     const x0 = Math.round(inset * lerp(0.6, 1.4, rand()));
@@ -394,14 +394,14 @@ function bake(section: HTMLElement, k: number): Scene | null {
     rand,
     { scale: 1, snow: 0.42, notch: 0.4 },
     {
-      snowLit: P('#fde6de'),
-      snowShd: P('#b6c8e6'),
+      snowLit: P('#fbe9d6'),
+      snowShd: P('#b4d2d4'),
       rim: P('#fff3dc'),
       rockLit: P('#8fc8bb'),
-      rockShd: P('#7889b4'),
+      rockShd: P('#557f84'),
       texLit: P('#a8d8c8'),
-      texShd: P('#6878a6'),
-      haze: P('#e59aa2'),
+      texShd: P('#48707a'),
+      haze: P('#c99a72'),
       hazeAmt: 0.85,
       hazeRows: Math.max(4, Math.round(band * 0.3)),
     },
@@ -414,13 +414,13 @@ function bake(section: HTMLElement, k: number): Scene | null {
     { scale: 0.68, snow: 0.3, notch: 0.15 },
     {
       snowLit: P('#f4fbf7'),
-      snowShd: P('#9fc7da'),
+      snowShd: P('#9fccc6'),
       rim: P('#ffd9a8'),
       rockLit: P('#4ea48b'),
       rockShd: P('#2e6674'),
       texLit: P('#68b99c'),
       texShd: P('#255568'),
-      haze: P('#b77f93'),
+      haze: P('#8c8a6c'),
       hazeAmt: 0.5,
       hazeRows: Math.max(3, Math.round(band * 0.18)),
     },
@@ -468,10 +468,10 @@ function draw(ctx: CanvasRenderingContext2D, s: Scene, t: number) {
   for (const st of s.stars) {
     const b = 0.5 + 0.5 * Math.sin(t * st.s + st.p);
     if (b < 0.25) continue;
-    ctx.fillStyle = b > 0.8 ? '#fff7e2' : b > 0.5 ? '#d9c9f0' : '#7f6db0';
+    ctx.fillStyle = b > 0.8 ? '#fff7e2' : b > 0.5 ? '#d8e4d8' : '#6f9a94';
     ctx.fillRect(st.x, st.y, 1, 1);
     if (st.big && b > 0.75) {
-      ctx.fillStyle = '#7f6db0';
+      ctx.fillStyle = '#6f9a94';
       ctx.fillRect(st.x - 1, st.y, 1, 1);
       ctx.fillRect(st.x + 1, st.y, 1, 1);
       ctx.fillRect(st.x, st.y - 1, 1, 1);
@@ -490,7 +490,7 @@ function draw(ctx: CanvasRenderingContext2D, s: Scene, t: number) {
     const p = ph / 0.8;
     const hx = x0 + Math.round(p * 30);
     const hy = y0 + Math.round(p * 12);
-    const tail = ['#fff7e2', '#e8dcff', '#b9a6e6', '#8a77c0', '#5f4c92'];
+    const tail = ['#fff7e2', '#dcefe6', '#a9d2c6', '#74ac9f', '#477b72'];
     tail.forEach((c, i) => {
       ctx.fillStyle = c;
       ctx.fillRect(hx - i * 2, hy - Math.round(i * 0.8), 2, 1);
@@ -510,7 +510,7 @@ function draw(ctx: CanvasRenderingContext2D, s: Scene, t: number) {
   if (t > 0 && fp < 1) {
     const by = Math.round(uB + band * lerp(0.12, 0.35, hash(fn, 7.7)));
     const bx = Math.round(lerp(-12, W + 12, fp));
-    ctx.fillStyle = '#3a1f45';
+    ctx.fillStyle = '#241a14';
     for (let i = 0; i < 4; i++) {
       const x = bx - i * 5 - (i % 2) * 2;
       const y = by + (i % 2) * 3 + Math.round(Math.sin(t * 2 + i) * 1);
@@ -531,7 +531,7 @@ function draw(ctx: CanvasRenderingContext2D, s: Scene, t: number) {
     const fall = 1 - i / rows;
     const w = Math.max(1, Math.round(sr * (0.25 + 0.85 * fall * fall) * (0.55 + 0.45 * Math.sin(t * 1.7 + i * 1.3))));
     const off = Math.sin(t * 0.9 + i * 0.7) * 1.5;
-    ctx.fillStyle = i < rows * 0.2 ? '#ffe7a0' : i < rows * 0.4 ? '#d98a5a' : '#4a2f52';
+    ctx.fillStyle = i < rows * 0.2 ? '#ffe7a0' : i < rows * 0.4 ? '#d98a5a' : '#3a4a34';
     ctx.fillRect(Math.round(sx + off - w / 2), L + i, w, 1);
   }
 }

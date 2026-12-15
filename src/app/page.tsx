@@ -5,11 +5,12 @@ import { frauncesItalic } from '@/components/portfolio/fonts';
 import { ContinueHint, ModeLink, PaperDocument } from '@/components/portfolio/landing/mode-link';
 import { WorldVignette } from '@/components/portfolio/landing/world-vignette';
 import { GateKeys } from '@/components/portfolio/landing/gate-keys';
-import '@/components/portfolio/portfolio.css';
-import '@/components/portfolio/portfolio-v7.css';
+import '@/components/portfolio/css/tokens.css';
+import '@/components/portfolio/css/base.css';
+import '@/components/portfolio/css/gate.css';
 
 export const viewport: Viewport = {
-  themeColor: '#141127',
+  themeColor: '#0e1110',
   colorScheme: 'dark',
 };
 
@@ -19,24 +20,22 @@ function splitThesis(t: string): [string, string] {
 }
 
 /**
- * The gate: one dusk scene with two doors of the same size and light. Left is the Classic portfolio,
- * drawn as the plan it opens with; right is the Explore World, a live corner of the town. Both are
- * plain links (the arrow keys move between them), and the page says plainly that the work is the same.
+ * The gate: two doors of the same size. Left is the Classic portfolio, drawn as the engraved plan it
+ * opens with; right is the Explore World, a live corner of the town. Both are plain links (the arrow
+ * keys move between them), and the page says plainly that the work is the same.
  */
 export default function Landing() {
   const [lead, tail] = splitThesis(site.thesis);
   return (
-    <div className={`pf-root pf-landing v7-gate-page ${frauncesItalic.variable}`} style={{ colorScheme: 'dark' }}>
-      <main id="main" className="v7-gate-main">
-        <div className="v7-stars" aria-hidden="true" />
-        <div className="pf-wrap v7-gate-wrap">
-          <header className="v7-gate-head">
-            <p className="v7-gate-legend pf-mono">
-              <span className="v7-legend-name">{site.name}</span>
-              <span aria-hidden="true" className="pf-rule" />
-              <span>{site.role}</span>
+    <div className={`pf-root gt ${frauncesItalic.variable}`} style={{ colorScheme: 'dark' }}>
+      <main id="main" className="gt-main">
+        <div className="pf-wrap gt-wrap">
+          <header className="gt-head">
+            <p className="gt-legend">
+              <span className="gt-name">{site.name}</span>
+              <span className="label">{site.role}</span>
             </p>
-            <h1 className="v7-gate-thesis">
+            <h1 className="gt-title">
               {lead}
               {tail ? (
                 <>
@@ -45,32 +44,33 @@ export default function Landing() {
                 </>
               ) : null}
             </h1>
-            <p className="v7-gate-sub">Same work, same facts, two ways in.</p>
-            <ContinueHint />
+            <div className="gt-aside">
+              <p className="lede muted">Same work, same facts, two ways in.</p>
+              <ContinueHint />
+            </div>
           </header>
 
-          <nav aria-label="Choose how to look around" className="v7-doors" data-gate>
-            <ModeLink mode="portfolio" href="/portfolio" className="v7-door v7-door-classic" aria-describedby="v7-door-c-desc">
-              <span className="v7-door-arch" aria-hidden="true">
+          <nav aria-label="Choose how to look around" className="gt-doors" data-gate>
+            <ModeLink mode="portfolio" href="/portfolio" className="v7-door" aria-describedby="gt-desc-classic">
+              <span className="gt-frame" aria-hidden="true">
                 <AtlasDoor />
               </span>
-              <span className="v7-door-label">
-                <span className="v7-door-kicker pf-mono">Read it</span>
-                <span className="v7-door-title">Classic portfolio</span>
-                <span id="v7-door-c-desc" className="v7-door-desc">
+              <span className="gt-text">
+                <span className="label">Read it</span>
+                <span className="h3 gt-door-title">Classic portfolio</span>
+                <span id="gt-desc-classic" className="gt-desc muted">
                   Experience, projects, skills and contact, set out as a document. Quick to scan, easy to share.
                 </span>
               </span>
             </ModeLink>
-            <span className="v7-lamp" aria-hidden="true" />
-            <ModeLink mode="world" href="/world" className="v7-door v7-door-world" aria-describedby="v7-door-w-desc">
-              <span className="v7-door-arch v7-door-arch-world">
+            <ModeLink mode="world" href="/world" className="v7-door" aria-describedby="gt-desc-world">
+              <span className="gt-frame">
                 <WorldVignette />
               </span>
-              <span className="v7-door-label">
-                <span className="v7-door-kicker pf-mono">Walk it</span>
-                <span className="v7-door-title">Explore the world</span>
-                <span id="v7-door-w-desc" className="v7-door-desc">
+              <span className="gt-text">
+                <span className="label">Walk it</span>
+                <span className="h3 gt-door-title">Explore the world</span>
+                <span id="gt-desc-world" className="gt-desc muted">
                   A small pixel town where every building opens a chapter. Keyboard, mouse or touch.
                 </span>
               </span>
@@ -78,13 +78,14 @@ export default function Landing() {
           </nav>
           <GateKeys />
         </div>
-        <div className="v7-ground" aria-hidden="true" />
       </main>
       <PaperDocument />
-      <footer className="pf-landing-foot">
-        <div className="pf-wrap pf-landing-foot-inner">
-          <a href={`mailto:${site.email}`} className="pf-link">{site.email}</a>
-          <a href={site.linkedin} className="pf-link" target="_blank" rel="noopener noreferrer">
+      <footer className="gt-foot">
+        <div className="pf-wrap gt-foot-in pf-mono">
+          <a href={`mailto:${site.email}`} className="link">
+            {site.email}
+          </a>
+          <a href={site.linkedin} className="link" target="_blank" rel="noopener noreferrer">
             LinkedIn<span className="sr-only"> (opens in a new tab)</span>
           </a>
         </div>
