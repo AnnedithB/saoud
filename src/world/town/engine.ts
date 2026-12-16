@@ -55,7 +55,7 @@ import {
   type RaceSetup,
 } from './karts';
 import { loadProfile, saveProfile, summarize, type Profile, type ProfileSummary } from '../racing/profile';
-import { worldCourses } from '../racing/world';
+import { inConnectorLane, worldCourses } from '../racing/world';
 import { newInput } from '../racing/vehicle';
 import type { RaceEvent } from '../racing/events';
 import type { TownAudio } from '../audio';
@@ -170,7 +170,7 @@ export type TownEngine = {
   /** paint the illustrated world map (same data as the world) */
   paintMap: (c: HTMLCanvasElement) => void;
   /** current player position (world px) */
-  where: () => { x: number; y: number; dir: string; layer: number };
+  where: () => { x: number; y: number; dir: string; layer: number; /** where the camera is looking (raised on a deck or the train) */ vx: number; vy: number };
   /** the ride in progress (null when not riding): the next stop, the station it stands at, and whether the hero gets off there */
   rideInfo: () => { next: string; at: string | null; leaving: boolean; reduced: boolean } | null;
   /** instant travel to the next stop (reduced motion alternative to riding) */
@@ -340,6 +340,8 @@ export function createTown(
 
   // ---------------- world build ----------------
   async function build() {
+    const T0 = performance.now();
+    const lap = (n: string) => { if (location.search.includes('buildtime')) console.info('[town]', n, Math.round(performance.now() - T0)); };
     // The sprite build is a lot of synchronous work. Slice it so the page (the rift animation that
     // covers the screen while the town loads) keeps getting frames instead of freezing for ~0.6 s.
     let sliceT = performance.now();
@@ -418,6 +420,7 @@ export function createTown(
       if (p.sprite.solid) block(p.x - p.sprite.solid / 2, y - 6, p.x + p.sprite.solid / 2, y);
     }
     cb.onBoot(0.08);
+    lap('buildings');
     // Props.
     // Collision from the base of a sprite; animated kinds use their first frame.
     const solidRect = (k: Anchored | Anim, x: number, y: number) => {
@@ -425,8 +428,8 @@ export function createTown(
       block(x - a.ax + 1, y - Math.min(8, a.sprite.h * 0.5), x - a.ax + a.sprite.w - 2, y);
     };
     const placements = [
-      ...[...PROPS, ...ARCADE_CABINETS, ...GROWN_PROPS, ...DECOR].filter((p) => !coveredByStructure(p.x, p.y)).map((p) => ({ p, make: PROP_KINDS[p.kind] ?? FANTASY_KINDS[p.kind] ?? FLORA_KINDS[p.kind] })),
-      ...FLORA.filter((p) => !coveredByStructure(p.x, p.y)).map((p) => ({ p, make: FLORA_KINDS[p.kind] ?? FANTASY_KINDS[p.kind] ?? PROP_KINDS[p.kind] })), // flora placements prefer flora kinds
+      ...[...PROPS, ...ARCADE_CABINETS, ...GROWN_PROPS, ...DECOR].filter((p) => !coveredByStructure(p.x, p.y) && !inConnectorLane(p.x, p.y)).map((p) => ({ p, make: PROP_KINDS[p.kind] ?? FANTASY_KINDS[p.kind] ?? FLORA_KINDS[p.kind] })),
+      ...FLORA.filter((p) => !coveredByStructure(p.x, p.y) && !inConnectorLane(p.x, p.y)).map((p) => ({ p, make: FLORA_KINDS[p.kind] ?? FANTASY_KINDS[p.kind] ?? PROP_KINDS[p.kind] })), // flora placements prefer flora kinds
     ];
     for (const { p, make } of placements) {
       await slice();
@@ -436,6 +439,7 @@ export function createTown(
       if (p.solid) solidRect(a, p.x, p.y);
     }
     cb.onBoot(0.15);
+    lap('props+flora');
     // Raised structures. Piers go in after every fixed thing (so they never land on one) and before the trees.
     const npcSegs: [number, number, number, number][] = [];
     for (const n of NPCS) for (let i = 0; i < n.route.length; i++) npcSegs.push([n.route[i].x, n.route[i].y, n.route[(i + 1) % n.route.length].x, n.route[(i + 1) % n.route.length].y]);
@@ -456,7 +460,7 @@ export function createTown(
       !placed.some((q) => Math.hypot(q.x - x, q.y - y) < 18);
     for (const tc of buildTreeCandidates()) {
       await slice();
-      if (!clearOf(tc.x, tc.y) || coveredByStructure(tc.x, tc.y)) continue;
+      if (!clearOf(tc.x, tc.y) || coveredByStructure(tc.x, tc.y) || inConnectorLane(tc.x, tc.y)) continue;
       placed.push(tc);
       treeSpots.push({ x: tc.x, y: tc.y, kind: tc.kind });
       const a = tree(tc.kind, tc.seed);
@@ -466,6 +470,7 @@ export function createTown(
       if (tc.kind === 'blossom') blossoms.push({ x: tc.x, y: tc.y - 26 });
     }
     cb.onBoot(0.25);
+    lap('raised+trees');
     // Characters.
     heroSpr = hero();
     mounts = { pony: mount('pony'), dragon: mount('dragon') };
@@ -484,7 +489,9 @@ export function createTown(
     if (target) placeAt(target.at.x, target.at.y + 8);
     else if (poiTarget) placeAt(poiTarget.x, poiTarget.y + 14);
     // Ground last (largest bake), progress 25% -> 100%.
+    lap('characters');
     ground = await bakedGround(terrain, (p) => cb.onBoot(0.25 + p * 0.75));
+    lap('ground');
     if (destroyed) return;
     ready = true;
     snapCam();
@@ -1986,7 +1993,7 @@ export function createTown(
     // The ground below the hero (on a platform or the train the drawn position is raised): the minimap and the compass use it.
     where: () => {
       const g = activity?.kind === 'ride' ? { x: me.x, y: me.y + RISE_VIADUCT } : groundOf(me.x, me.y, me.layer);
-      return { x: g.x, y: g.y, dir: me.dir, layer: me.layer };
+      return { x: g.x, y: g.y, dir: me.dir, layer: me.layer, vx: me.x, vy: me.y };
     },
     travelTo(x, y) {
       fade = reduced ? 0 : 1.2;

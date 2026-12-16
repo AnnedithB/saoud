@@ -65,7 +65,9 @@ export function Dialogs() {
         </ul>
         <h3 className="mt-5 pixel-subtitle">Just for fun (all optional)</h3>
         <ul className="pixel-list">
-          <li>Villagers give small quests; the JOURNAL tracks them. Fishing at the dock, a race in the meadow, a dragon to befriend, and an old stone in the ruins.</li>
+          <li>Villagers give small quests; the JOURNAL tracks them. Fishing at the dock, an old stone in the ruins, two hidden places, and a dragon that circles above the wizard&rsquo;s hill.</li>
+          <li>The railway: climb the stairs at a station (Town Square, Castle Foot, Project Quarter, Lantern Quarter) and press E when the train is in. It runs the whole loop; press ESC or GET OFF AT NEXT STOP to step down.</li>
+          <li>Kart racing: walk to a KART RACE gate to open the garage. Pick a course and a kart, then race eight rivals. Arrow keys or WASD steer in the direction you press, Space drifts, R puts you back on the road. The rivals learn from how you drive but never cheat. Sound is off until you switch it on (SOUND, bottom right).</li>
         </ul>
         <p className="mt-5 pixel-hint">
           In a hurry? <a className="pixel-link" data-rift="exit" href="/portfolio">Switch to the portfolio view</a> at any time with the PORTFOLIO button.

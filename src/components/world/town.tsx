@@ -284,8 +284,8 @@ export function Town({ dialogs }: { dialogs: React.ReactNode }) {
       const vw = engine.view();
       const vp = vpRef.current;
       if (vp) {
-        vp.style.left = pct(p.x - vw.W / 2, TW * TILE);
-        vp.style.top = pct(p.y - vw.H / 2, TH * TILE);
+        vp.style.left = pct(p.vx - vw.W / 2, TW * TILE);
+        vp.style.top = pct(p.vy - vw.H / 2, TH * TILE);
         vp.style.width = pct(vw.W, TW * TILE);
         vp.style.height = pct(vw.H, TH * TILE);
       }

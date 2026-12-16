@@ -130,6 +130,9 @@
 .hud[data-kart-touch] .race-tower { left: auto; right: 8px; top: 96px; }
 .hud[data-kart-touch] .race-tower li:nth-child(n+5) { display: none; }
 
+/* the garage and the results cover the page: the sound buttons would sit on top of them */
+.hud[data-race-stage='menu'] .audio-dock, .hud[data-race-stage='results'] .audio-dock { display: none; }
+
 @media (max-width: 700px) {
   .race-top { top: 8px; gap: 8px; }
   .race-times { display: none; }
@@ -141,7 +144,12 @@
   .race-gaps { display: none; }
   .race-lights { top: 56px; }
   .race-banner-soft { top: 110px; }
+  /* the lap/place panel keeps clear of the route map; the sound buttons get out of the garage and results panels */
+  .race-top { left: 8px; transform: none; max-width: calc(100vw - 136px); }
+  .race-big { gap: 8px; padding: 6px 10px; flex-wrap: wrap; }
 }
+/* touch racing: the speed readout rides above the pad instead of under it */
+.hud[data-kart-touch] .race-gauge { left: 8px; bottom: 176px; transform: none; }
 @media (pointer: coarse) { .race-reset { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .race-banner, .race-wrong { animation: none; }

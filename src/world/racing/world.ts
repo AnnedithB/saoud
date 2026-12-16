@@ -54,6 +54,24 @@ export const CONNECTORS: Connector[] = [
   { pts: [[44.3, 19.1], [45.6, 24], [47, 28], [48.5, 31]], w: 2, shortcut: true },
 ];
 
+/** True when a world point is inside a connector lane (plus `pad` px): trees and props are not planted there, so the shortcut is clear. */
+export function inConnectorLane(x: number, y: number, pad = 12): boolean {
+  for (const c of CONNECTORS) {
+    const reach = (c.w * TILE) / 2 + pad;
+    for (let i = 0; i + 1 < c.pts.length; i++) {
+      const ax = c.pts[i][0] * TILE;
+      const ay = c.pts[i][1] * TILE;
+      const bx = c.pts[i + 1][0] * TILE;
+      const by = c.pts[i + 1][1] * TILE;
+      const dx = bx - ax;
+      const dy = by - ay;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(x - (ax + dx * t), y - (ay + dy * t)) < reach) return true;
+    }
+  }
+  return false;
+}
+
 export type Course = {
   id: 'sprint' | 'circuit' | 'paddock' | 'grand' | 'trial';
   name: string;
