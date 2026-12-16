@@ -14,7 +14,7 @@ export function KartControls({ getEngine }: { getEngine: () => TownEngine | null
   const [phase, setPhase] = useState<string>('countdown');
   const pad = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLSpanElement>(null);
-  const st = useRef({ steer: 0, gas: false, brake: false, drift: false, auto: true });
+  const st = useRef({ steer: 0, gas: false, brake: false, drift: false, reset: false, auto: true });
 
   useEffect(() => {
     try {
@@ -39,7 +39,7 @@ export function KartControls({ getEngine }: { getEngine: () => TownEngine | null
       if (eng && k) {
         const racing = k.phase !== 'countdown';
         const gas = s.gas || (s.auto && racing && !s.brake) ? 1 : 0;
-        eng.setKartInput({ steer: s.steer, gas, brake: s.brake ? 1 : 0, drift: s.drift });
+        eng.setKartInput({ steer: s.steer, gas, brake: s.brake ? 1 : 0, drift: s.drift, reset: s.reset });
         if (++slow % 6 === 0) setPhase((p) => (p === k.phase ? p : k.phase));
       }
       raf = requestAnimationFrame(loop);
@@ -52,7 +52,7 @@ export function KartControls({ getEngine }: { getEngine: () => TownEngine | null
   }, [getEngine]);
 
   const hold = useCallback(
-    (key: 'gas' | 'brake' | 'drift') => ({
+    (key: 'gas' | 'brake' | 'drift' | 'reset') => ({
       onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -89,7 +89,7 @@ export function KartControls({ getEngine }: { getEngine: () => TownEngine | null
     pad.current?.removeAttribute('data-on');
   };
 
-  if (phase === 'results') return null;
+  if (phase === 'results' || phase === 'menu') return null;
   return (
     <div className="kart-touch" role="group" aria-label="Kart controls">
       <div
@@ -134,6 +134,9 @@ export function KartControls({ getEngine }: { getEngine: () => TownEngine | null
         AUTO GAS {auto ? 'ON' : 'OFF'}
       </button>
       <div className="kart-right">
+        <button type="button" className="kart-btn kart-reset" aria-label="Back on the road" {...hold('reset')}>
+          RESET
+        </button>
         <button type="button" className="kart-btn kart-drift" aria-label="Drift" {...hold('drift')}>
           DRIFT
         </button>

@@ -2,9 +2,9 @@ import { STREAM_DOWN, STREAM_UP } from '@/world/town/map';
 import { rng } from '@/world/px';
 
 /**
- * The page as a physical plate. It is cut into Voronoi slabs whose seeds are mirrored in pairs across the
- * town's river (laid over the page through the clicked point), so the first fault is the river itself.
- * Every slab is a real prism: a finely meshed front (so the sheet can bend) and copper side walls.
+ * The page as a physical wall. In the default 'courses' style it is cut into coursed masonry (running bond),
+ * each block a real prism with stone side walls; the blocks nearest the click part first, sliding along their
+ * course, and fall away. The older 'voronoi' style (shards mirrored across the town's river) is kept for tests.
  */
 
 /** x, y, z(0 front / -1 back), distance to slab edge (px), normal x, normal y, kind (0 face, 1 wall), slab, signed distance to the river */
@@ -64,17 +64,48 @@ function segDist(p: P, a: P, b: P) {
   return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t);
 }
 
-export function buildShatter(W: number, H: number, click: { x: number; y: number }, small: boolean): Shatter {
+/** Coursed ashlar: rows of varying height, blocks of varying length, joints staggered row to row. */
+function courseCells(W: number, H: number, small: boolean, R: () => number): P[][] {
+  const rows = small ? 9 : 7;
+  let bw = small ? W / 2.3 : Math.max(180, W / 5.2);
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const heights = Array.from({ length: rows }, () => 0.82 + R() * 0.36);
+    const sum = heights.reduce((a, b) => a + b, 0);
+    const cells: P[][] = [];
+    let y = -3;
+    heights.forEach((hh, j) => {
+      const y1 = j === rows - 1 ? H + 3 : y + (hh / sum) * (H + 6);
+      let x = -3 - R() * bw * (j % 2 ? 0.75 : 0.25);
+      while (x < W + 3) {
+        const w = bw * (0.72 + R() * 0.62);
+        const x0 = Math.max(-3, x);
+        const x1 = Math.min(W + 3, x + w);
+        // a sliver at the edge joins the block before it rather than becoming a tiny stone
+        if (x1 - x0 > bw * 0.2) cells.push([[x0, y], [x1, y], [x1, y1], [x0, y1]]);
+        else if (cells.length) cells[cells.length - 1][1][0] = cells[cells.length - 1][2][0] = x1;
+        x += w;
+      }
+      y = y1;
+    });
+    if (cells.length <= MAX_SLABS) return cells;
+    bw *= 1.18;
+  }
+  return [[[-3, -3], [W + 3, -3], [W + 3, H + 3], [-3, H + 3]]];
+}
+
+export function buildShatter(W: number, H: number, click: { x: number; y: number }, small: boolean, style: 'courses' | 'voronoi' = 'courses'): Shatter {
   const R = rng(11);
-  const river = riverAcross(W, H, click.x);
+  const courses = style === 'courses';
+  // courses have no river: its distance is kept huge so the crease and its crack stay out of the picture
+  const river = courses ? () => -1e4 : riverAcross(W, H, click.x);
   const seeds: P[] = [];
   const rows = small ? 6 : 7;
-  for (let i = 0; i < rows; i++) {
+  for (let i = 0; !courses && i < rows; i++) {
     const y = ((i + 0.5) / rows) * H + (R() - 0.5) * (H / rows) * 0.5;
     const off = Math.min(W * 0.07, H * 0.075) * (0.8 + R() * 0.5);
     seeds.push([river(y) - off, y], [river(y) + off, y]);
   }
-  const want = small ? 30 : 44;
+  const want = courses ? 0 : small ? 30 : 44;
   const gap = Math.sqrt((W * H) / want) * 0.7;
   for (let tries = 0; seeds.length < want && tries < 1500; tries++) {
     // half the loose seeds gather round the click, so the break starts fine there and is coarse at the edges
@@ -90,10 +121,17 @@ export function buildShatter(W: number, H: number, click: { x: number; y: number
   const slabs: Slab[] = [];
   const reach = Math.hypot(W, H);
   const maxSeg = small ? 40 : 30;
-  seeds.slice(0, MAX_SLABS).forEach((seed, id) => {
-    let poly: P[] = [[-3, -3], [W + 3, -3], [W + 3, H + 3], [-3, H + 3]];
-    for (const other of seeds) if (other !== seed && poly.length) poly = clip(poly, seed, other);
-    if (poly.length < 3) return;
+  const cells = courses ? courseCells(W, H, small, R) : null;
+  const count = cells ? cells.length : Math.min(seeds.length, MAX_SLABS);
+  for (let id = 0; id < count; id++) {
+    let poly: P[];
+    if (cells) poly = cells[id];
+    else {
+      const seed = seeds[id];
+      poly = [[-3, -3], [W + 3, -3], [W + 3, H + 3], [-3, H + 3]];
+      for (const other of seeds) if (other !== seed && poly.length) poly = clip(poly, seed, other);
+    }
+    if (poly.length < 3) continue;
     let cx = 0;
     let cy = 0;
     for (const p of poly) {
@@ -106,7 +144,7 @@ export function buildShatter(W: number, H: number, click: { x: number; y: number
       const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / maxSeg));
       for (let s = 0; s < n; s++) rim.push([a[0] + ((b[0] - a[0]) * s) / n, a[1] + ((b[1] - a[1]) * s) / n]);
     });
-    const RINGS = small ? 3 : 4;
+    const RINGS = courses ? 2 : small ? 3 : 4;
     const ring = (k: number, i: number): P => {
       const p = rim[i % rim.length];
       return [cx + (p[0] - cx) * (k / RINGS), cy + (p[1] - cy) * (k / RINGS)];
@@ -114,7 +152,7 @@ export function buildShatter(W: number, H: number, click: { x: number; y: number
     const edge = (p: P) => poly.reduce((m, a, i) => Math.min(m, segDist(p, a, poly[(i + 1) % poly.length])), 1e9);
     const push = (p: P, z: number, e: number, nx: number, ny: number, kind: number) => verts.push(p[0], p[1], z, e, nx, ny, kind, id, p[0] - river(p[1]));
     // jagged break lines: a smooth warp of position, identical for both slabs that share a point
-    const amp = Math.min(20, W * 0.014);
+    const amp = courses ? 0 : Math.min(20, W * 0.014);
     const warp = (p: P): P => {
       const inset = amp * Math.max(0, Math.min(1, Math.min(p[0], W - p[0], p[1], H - p[1]) / 40));
       return [
@@ -152,10 +190,23 @@ export function buildShatter(W: number, H: number, click: { x: number; y: number
       for (const [p, z] of [[a, 0], [b, 0], [b, -1], [a, 0], [b, -1], [a, -1]] as [P, number][]) push(p, z, 0, nx, ny, 1);
     }
     // break order: outward from the click and from the river; flight: away from the river, toward the viewer
-    const side = Math.sign(cx - river(cy)) || 1;
+    const side = courses ? Math.sign(cx - click.x) || 1 : Math.sign(cx - river(cy)) || 1;
     const fromClick = Math.hypot(cx - click.x, cy - click.y) / reach;
     const fromRiver = Math.abs(cx - river(cy)) / W;
     const out = 0.55 + R() * 0.6;
+    if (courses) {
+      // the click's own course parts first, so a slot of light opens along it and widens up and down the wall
+      const slot = Math.hypot(cx - click.x, (cy - click.y) * 1.7) / reach;
+      slabs[id] = {
+        x: cx,
+        y: cy,
+        delay: slot * 0.46 + R() * 0.06,
+        drift: [side * W * (0.34 + R() * 0.5) + (cx - click.x) * 0.3, (R() - 0.1) * H * 0.55 + (cy - H / 2) * 0.22, H * (0.06 + R() * 0.26)],
+        axis: [(R() - 0.5) * 0.3, 1, (R() - 0.5) * 0.24],
+        spin: 0.12 + R() * 0.34,
+      };
+      continue;
+    }
     slabs[id] = {
       x: cx,
       y: cy,
@@ -164,7 +215,7 @@ export function buildShatter(W: number, H: number, click: { x: number; y: number
       axis: [(R() - 0.5) * 0.9 + (cy > H / 2 ? -0.6 : 0.6), side * (0.7 + R() * 0.6), (R() - 0.5) * 0.8],
       spin: 0.7 + R() * 1.1,
     };
-  });
-  for (let i = 0; i < seeds.length && i < MAX_SLABS; i++) slabs[i] ??= { x: 0, y: 0, delay: 0, drift: [0, 0, 0], axis: [0, 1, 0], spin: 0 };
+  }
+  for (let i = 0; i < count; i++) slabs[i] ??= { x: 0, y: 0, delay: 0, drift: [0, 0, 0], axis: [0, 1, 0], spin: 0 };
   return { verts: new Float32Array(verts), count: verts.length / STRIDE, slabs };
 }

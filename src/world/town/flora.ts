@@ -1,6 +1,6 @@
 import { rng } from '../px';
 import { DECOR } from './decor';
-import { buildTerrain, LANDMARKS, LOCATIONS, NPCS, POND, PROPS, ARCADE_CABINETS, roadMask, spline, STREAM_DOWN, STREAM_UP, T, TH, TILE, TW, type PropPlacement } from './map';
+import { buildTerrain, ROADS_BASE, LANDMARKS, LOCATIONS, NPCS, POND, PROPS, ARCADE_CABINETS, roadMask, spline, STREAM_DOWN, STREAM_UP, T, TH, TILE, TW, type PropPlacement } from './map';
 import { POIS } from './pois';
 
 /**
@@ -30,7 +30,9 @@ const OPEN: { x: number; y: number; rx: number; ry: number }[] = [
 function buildFlora(): PropPlacement[] {
   const terrain = buildTerrain();
   const tileAt = (x: number, y: number) => terrain[Math.max(0, Math.min(TH - 1, Math.floor(y / TILE))) * TW + Math.max(0, Math.min(TW - 1, Math.floor(x / TILE)))];
-  const road = roadMask();
+  // The original pass only knows the original roads, so every old placement keeps its place and its random draws;
+  // the pass over the grown world (below) uses all roads.
+  let road = roadMask(ROADS_BASE);
   const onRoad = (x: number, y: number) => {
     const tx = Math.floor(x / TILE);
     const ty = Math.floor(y / TILE);
@@ -220,6 +222,37 @@ function buildFlora(): PropPlacement[] {
                   : kind === 'flowers'
                     ? String(seed % 6)
                     : String(seed);
+          add(kind, x, y, arg, solid);
+          placed++;
+        }
+      }
+  }
+  // ---- 6. The grown world (east and south): the same density rule, with its own random stream and all roads.
+  {
+    road = roadMask();
+    const R = rng(1911);
+    const grassKinds = ['tallGrass', 'flowers', 'bushFlower', 'tallGrass', 'flowers', 'bush', 'tallGrass', 'rock', 'flowers', 'bushFlower'];
+    const earthKinds = ['bush', 'flowerBed', 'bushFlower', 'hedge', 'bush', 'rock', 'bushFlower', 'flowerBed', 'bush'];
+    for (let cy = 2; cy < TH - 2; cy += 4)
+      for (let cx = 2; cx < TW - 2; cx += 4) {
+        if (cx < 94 && cy < 70) continue; // the original map is done
+        const x0 = px(cx);
+        const y0 = px(cy);
+        if (out.some((q) => q.x >= x0 && q.x < x0 + px(4) && q.y >= y0 && q.y < y0 + px(4))) continue;
+        const want = 1 + (R() < 0.4 ? 1 : 0);
+        let placed = 0;
+        for (let tries = 0; tries < 18 && placed < want; tries++) {
+          const x = x0 + 6 + Math.floor(R() * (px(4) - 12));
+          const y = y0 + 8 + Math.floor(R() * (px(4) - 12));
+          const t = tileAt(x, y);
+          if (t !== T.Grass && t !== T.Dirt && t !== T.Sand) continue;
+          const list = t === T.Grass ? grassKinds : t === T.Sand ? ['rock', 'rock', 'tallGrass'] : earthKinds;
+          const kind = list[Math.floor(R() * list.length)];
+          const solid = kind === 'bush' || kind === 'bushFlower' || kind === 'rock' || kind === 'hedge';
+          const hw = kind === 'flowerBed' || kind === 'hedge' ? 13 : 7;
+          if (!clear(x, y, hw, solid, solid ? 28 : 18)) continue;
+          const seed = Math.floor(R() * 12);
+          const arg = kind === 'flowerBed' ? `${20 + 4 * (seed % 3)},${seed}` : kind === 'hedge' ? `${24 + 4 * (seed % 2)},${seed}` : kind === 'bushFlower' ? `${seed},${['4Q', 'Q5', 'P6', '0M'][seed % 4]}` : kind === 'flowers' ? String(seed % 6) : String(seed);
           add(kind, x, y, arg, solid);
           placed++;
         }

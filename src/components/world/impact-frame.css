@@ -1,0 +1,117 @@
+/*
+ * Impact frame: a ~0.6 s copper / ember / gold / bone burst over the town. Transform and opacity only, fixed to the
+ * viewport (no layout shift), never takes pointer events. Under prefers-reduced-motion it becomes a small, static
+ * caption plate that only fades (1.2 s). While a rift transition runs (html[data-rift]) it stays hidden.
+ */
+.impact { --ia: #c4602c; --ib: #f2c230; }
+.impact[data-kind='station'] { --ia: #c4602c; --ib: #f2c230; }
+.impact[data-kind='start'] { --ia: #4c9a34; --ib: #f2c230; }
+.impact[data-kind='drift'] { --ia: #e88a4a; --ib: #ffe680; }
+.impact[data-kind='overtake'] { --ia: #ea574a; --ib: #f2c230; }
+.impact[data-kind='finish'] { --ia: #f2c230; --ib: #c4602c; }
+.impact[data-kind='dragon'] { --ia: #2f8f8a; --ib: #e88a4a; }
+
+.impact {
+  position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; user-select: none;
+  contain: layout paint style;
+  font-family: var(--font-plex-mono), ui-monospace, monospace;
+}
+html[data-rift] .impact { display: none; }
+
+.impact-live {
+  position: fixed; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; border: 0;
+  clip-path: inset(50%); white-space: nowrap; pointer-events: none;
+}
+
+.impact-flash, .impact-rays, .impact-slash, .impact-plate { position: absolute; pointer-events: none; will-change: transform, opacity; }
+
+/* a warm flash that pools at the edges, so the middle of the screen stays readable */
+.impact-flash {
+  inset: 0; opacity: 0;
+  background: radial-gradient(ellipse at center, rgba(255, 247, 226, 0) 38%, rgba(242, 194, 48, 0.38) 78%, rgba(196, 96, 44, 0.55) 100%);
+  animation: impact-flash 600ms ease-out both;
+}
+
+/* radial speed lines: a conic burst with a hollow centre; scales out and turns a touch */
+.impact-rays {
+  left: 50%; top: 50%; width: 120vmax; height: 120vmax; margin: -60vmax 0 0 -60vmax; opacity: 0;
+  background: repeating-conic-gradient(from 0deg,
+    rgba(255, 247, 226, 0.95) 0deg 0.8deg, transparent 0.8deg 5deg,
+    var(--ib) 5deg 5.6deg, transparent 5.6deg 9.5deg,
+    var(--ia) 9.5deg 10.6deg, transparent 10.6deg 16deg,
+    rgba(255, 247, 226, 0.9) 16deg 16.5deg, transparent 16.5deg 21deg);
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 16%, #000 30%, rgba(0, 0, 0, 0.7) 52%, transparent 96%);
+  mask-image: radial-gradient(circle closest-side, transparent 16%, #000 30%, rgba(0, 0, 0, 0.7) 52%, transparent 96%);
+  animation: impact-rays 600ms cubic-bezier(0.12, 0.7, 0.2, 1) both;
+}
+
+/* a sharp diagonal slash: a bone blade between a copper and a gold edge, tapered at both ends */
+.impact-slash {
+  left: -10%; top: 50%; width: 120%; height: clamp(14px, 3.4vmin, 34px); margin-top: calc(clamp(14px, 3.4vmin, 34px) / -2);
+  background: linear-gradient(180deg, var(--ia) 0 26%, #fff7e2 26% 74%, var(--ib) 74% 100%);
+  clip-path: polygon(0 50%, 6% 0, 100% 38%, 100% 62%, 6% 100%);
+  transform-origin: 0 50%; transform: rotate(-13deg) scaleX(0); opacity: 0;
+  animation: impact-slash 600ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+
+/* caption plate: parchment in a wooden frame, like the .hud buttons */
+.impact-plate {
+  left: 50%; top: 50%; opacity: 0; max-width: 88vw; box-sizing: border-box; text-align: center;
+  padding: 0.62em 1em 0.54em; background: #f6e8c6; color: #2b1d14;
+  font: 500 clamp(17px, 4.4vmin, 42px) / 1 var(--font-plex-mono), ui-monospace, monospace;
+  letter-spacing: 0.18em; text-transform: uppercase; white-space: nowrap;
+  box-shadow: 0 0 0 3px #5a381c, 0 0 0 6px var(--ib), 0 0 0 9px #5a381c, 9px 12px 0 9px rgba(43, 29, 20, 0.34);
+  transform: translate(-50%, -50%) rotate(-3deg) scale(0.4);
+  animation: impact-plate 600ms cubic-bezier(0.2, 1.2, 0.3, 1) both;
+}
+.impact-plate::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 0.28em; background: var(--ia);
+}
+.impact[data-kind='finish'] .impact-plate::before {
+  background: repeating-linear-gradient(90deg, #2b1d14 0 0.28em, #fff7e2 0.28em 0.56em);
+}
+.impact-plate span { display: block; text-shadow: 2px 2px 0 rgba(196, 96, 44, 0.35); }
+
+@keyframes impact-flash {
+  0% { opacity: 0; }
+  14% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes impact-rays {
+  0% { opacity: 0; transform: scale(0.45) rotate(-5deg); }
+  14% { opacity: 1; }
+  70% { opacity: 0.85; }
+  100% { opacity: 0; transform: scale(1.18) rotate(4deg); }
+}
+@keyframes impact-slash {
+  0% { opacity: 0; transform: rotate(-13deg) scaleX(0); }
+  10% { opacity: 1; }
+  32% { opacity: 1; transform: rotate(-13deg) scaleX(1); }
+  100% { opacity: 0; transform: rotate(-13deg) scaleX(1) translateY(-6px); }
+}
+@keyframes impact-plate {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-3deg) scale(0.4); }
+  22% { opacity: 1; transform: translate(-50%, -50%) rotate(-3deg) scale(1.12); }
+  36% { transform: translate(-50%, -50%) rotate(-3deg) scale(1); }
+  82% { opacity: 1; transform: translate(-50%, -50%) rotate(-3deg) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(-3deg) scale(1.04); }
+}
+
+/* Reduced motion: no burst, no movement. A small calm caption plate that fades in and out (1.2 s). */
+@media (prefers-reduced-motion: reduce) {
+  .impact-flash, .impact-rays, .impact-slash { display: none; }
+  .impact-plate {
+    left: 50%; top: max(72px, 14vh); will-change: opacity;
+    padding: 0.5em 0.9em 0.45em; font-size: clamp(13px, 2.4vmin, 18px); letter-spacing: 0.14em;
+    box-shadow: 0 0 0 2px #5a381c, 0 0 0 4px var(--ib);
+    transform: translateX(-50%);
+    animation: impact-calm 1200ms linear both;
+  }
+  .impact-plate span { text-shadow: none; }
+}
+@keyframes impact-calm {
+  0% { opacity: 0; }
+  18% { opacity: 1; }
+  78% { opacity: 1; }
+  100% { opacity: 0; }
+}

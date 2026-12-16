@@ -1,4 +1,4 @@
-import { drawText, PAL, rgb } from '../px';
+import { drawText, PAL, rgb, textWidth } from '../px';
 import { building, type Building } from '../art/buildings';
 import { switchOffice } from '../art/switch';
 import { character, hero, mount, VILLAGER_LOOKS } from '../art/characters';
@@ -10,7 +10,11 @@ import { FLORA } from './flora';
 import { castShadow } from '../art/shade';
 import type { Anchored, Anim, CharacterSprites, Dir, Dir8, HeroSprites, MountSprites } from '../art/types';
 import { computeView, type View } from '../view';
-import { astar } from './astar';
+import { block as navBlock, createNav, feetFree as navFeetFree, findPath, finishLinks, free as navFree, placePiers, stepLayer, upperAt } from './nav';
+import { carsAt, railAt, STOPS, trainAt, untilAt } from './rail';
+import { coveredByStructure, FLIGHTS, RISE_VIADUCT, flightGeom, SPANS, spanKey, spanRect, spanGround, STATIONS, type Rect, type Span } from './structures';
+import { carSprite, deckSprite, flightSprite, parapetSprite, pierSprite, sceneryArt } from './raised-art';
+import { GROWN_PROPS, HOUSES, SCENERY } from './grown';
 import { drawInterior, INTERIORS, type InteriorId } from './interiors';
 import {
   drawFishingUI,
@@ -25,10 +29,38 @@ import {
   type RaceState,
 } from './activities';
 import { FISHING_WATER, POIS, RACE_TRACK, type Poi } from './pois';
-import * as PoiData from './pois';
-import { drawKartFx, drawKartGround, drawKartUI, kartButtons, kartItems, kartResult, ordinal, shakeOffset, startKarts, stepKarts, type KartState } from './karts';
-import { LAPS, placeOf, type Race } from './kart-physics';
-import { paintWorldMap } from './worldmap';
+import {
+  buildResults,
+  carSounds,
+  drawKartConfetti,
+  drawKartFx,
+  drawKartGround,
+  fillHud,
+  fitSetup,
+  garageInfo,
+  kartItems,
+  loadSetup,
+  mapInput,
+  menuSession,
+  ordinal,
+  saveSetup,
+  shakeOffset,
+  startSession,
+  stepSession,
+  type CarSoundRow,
+  type GarageInfo,
+  type Hud,
+  type KartSession,
+  type RaceResults,
+  type RaceSetup,
+} from './karts';
+import { loadProfile, saveProfile, summarize, type Profile, type ProfileSummary } from '../racing/profile';
+import { worldCourses } from '../racing/world';
+import { newInput } from '../racing/vehicle';
+import type { RaceEvent } from '../racing/events';
+import type { TownAudio } from '../audio';
+import { emitImpact } from '../impact';
+import { paintRailOverlay, paintWorldMap } from './worldmap';
 import { applyEvent, loadState, QUESTS, questProgress, saveState, type QuestState } from './quests';
 import { questGiversOnOffer } from './questhints';
 import { bakedGround, CS, type Ground } from './ground';
@@ -40,6 +72,7 @@ import {
   LOCATIONS,
   NPCS,
   PROPS,
+  roadMask,
   SPAWN,
   T,
   TH,
@@ -55,9 +88,6 @@ import {
  * NPCs, ambient life, interactions. The page never scrolls; the canvas fills the viewport.
  */
 
-const CELL = 8;
-const GW = WORLD_W / CELL;
-const GH = WORLD_H / CELL;
 const SPEED = 78; // px/s
 const NEAR = 26;
 
@@ -76,7 +106,47 @@ export type Callbacks = {
   onActivity: (label: string | null) => void;
   openMap: () => void;
   openStone: () => void;
+  /** the kart overlay should change: the garage, a race phase, the results (null = no kart activity) */
+  onRace?: (stage: RaceStage | null) => void;
+  /** procedural sound (created once by the page; null or off until the visitor switches it on) */
+  audio?: TownAudio | null;
 };
+
+export type RaceStage = 'menu' | 'countdown' | 'race' | 'finish' | 'results';
+
+/** What the page needs to run the garage, the HUD and the results screen. */
+export type RaceApi = {
+  hud: () => Hud | null;
+  garage: () => GarageInfo | null;
+  setup: () => RaceSetup;
+  /** change garage choices (saved) */
+  setSetup: (patch: Partial<RaceSetup>) => void;
+  start: () => void;
+  again: () => void;
+  toMenu: () => void;
+  results: () => RaceResults | null;
+  /** the points of the route outline for the minimap (world px, NaN separates branches) */
+  outline: () => readonly number[];
+  /** ?racedebug: everything the AI has learned and who is on the grid */
+  debug: () => RaceDebug;
+  /** ?racedebug: forget everything the rivals learned (keeps unlocks) */
+  forgetLearning: () => void;
+  /** QA: what the race physics thinks of a world point (solid, surface, inside the route lane, the nav grid) */
+  probe: (x: number, y: number) => { solid: boolean; surface: string; lane: boolean; nav: boolean } | null;
+};
+
+export type RaceDebug = {
+  profile: ProfileSummary;
+  track: string | null;
+  drivers: { id: number; name: string; kart: string; difficulty: number; aggression: number; risk: number; drift: number; shortcut: number; consistency: number; adapt: number; learnedSections: number; branchTrips: number }[];
+  assist: number;
+  steering: string;
+  fairness: { player: { top: number; accel: number; grip: number }; maxAi: { top: number; accel: number; grip: number } | null };
+  storageBytes: number;
+};
+
+/** Riding the enchanted railway: the hero is in the train; the camera follows it (position = a pure function of the sim clock). */
+type RideState = { at: number; wantOff: boolean; card: { name: string; t: number } | null; eta: number };
 
 type Sortable = { y: number; draw: (ctx: CanvasRenderingContext2D, cx: number, cy: number, t: number) => void };
 
@@ -100,14 +170,20 @@ export type TownEngine = {
   /** paint the illustrated world map (same data as the world) */
   paintMap: (c: HTMLCanvasElement) => void;
   /** current player position (world px) */
-  where: () => { x: number; y: number; dir: string };
+  where: () => { x: number; y: number; dir: string; layer: number };
+  /** the ride in progress (null when not riding): the next stop, the station it stands at, and whether the hero gets off there */
+  rideInfo: () => { next: string; at: string | null; leaving: boolean; reduced: boolean } | null;
+  /** instant travel to the next stop (reduced motion alternative to riding) */
+  rideSkip: () => void;
   /** fast-travel to any world point (nearest walkable spot) */
   travelTo: (x: number, y: number) => void;
   stopActivity: () => void;
   /** touch driving controls (null = release); merged with the keyboard while a kart race is running */
-  setKartInput: (i: { steer: number; gas: number; brake: number; drift: boolean } | null) => void;
-  /** kart race snapshot for the touch overlay and QA (null when not racing) */
-  kartState: () => { phase: string; speed: number; restart: () => void; race: Race } | null;
+  setKartInput: (i: { steer: number; gas: number; brake: number; drift: boolean; reset?: boolean } | null) => void;
+  /** kart race snapshot for the touch overlay and QA (null when not in the kart activity) */
+  kartState: () => { phase: string; speed: number; restart: () => void } | null;
+  /** the racing overlay's window into the engine */
+  race: RaceApi;
   discovered: () => readonly string[];
   /** QA: last rendered frame positions in device px */
   debug: () => { t: number; playerScreenX: number; playerScreenY: number; camX: number; camY: number };
@@ -124,7 +200,7 @@ export type TownEngine = {
   setZoom: (z: 0 | 1) => void;
   view: () => View;
   minimap: (canvas: HTMLCanvasElement) => void;
-  teleportTo: (x: number, y: number) => void;
+  teleportTo: (x: number, y: number, layer?: number) => void;
   /** ignore keys, clicks and wheel (while the rift transition covers the screen) */
   setInputLocked: (locked: boolean) => void;
 };
@@ -147,7 +223,8 @@ export function createTown(
   let ground: Ground | null = null;
 
   const terrain = buildTerrain();
-  const blocked = new Uint8Array(GW * GH);
+  // Two walkable levels (nav.ts): layer 0 is the ground, layer 1 the platforms, bridge decks and their stairs.
+  const nav = createNav(terrain);
   const sortables: Sortable[] = [];
   const buildings: { loc: Location; b: Building; x: number; y: number }[] = [];
   const chimneys: { x: number; y: number }[] = [];
@@ -164,7 +241,7 @@ export function createTown(
   const trail: { x: number; y: number }[] = [];
   const baby = { x: SPAWN.x, y: SPAWN.y, dir: 'down' as Dir, walk: 0, px: SPAWN.x, py: SPAWN.y };
   const npcs: Npc[] = [];
-  const me = { x: SPAWN.x, y: SPAWN.y, dir: 'down' as Dir, walk: 0, moving: false };
+  const me = { x: SPAWN.x, y: SPAWN.y, dir: 'down' as Dir, walk: 0, moving: false, layer: 0 };
   // Smooth movement (iteration 4): velocity with acceleration, fixed-step simulation, render interpolation.
   const vel = { x: 0, y: 0 };
   const prev = { x: SPAWN.x, y: SPAWN.y };
@@ -175,7 +252,15 @@ export function createTown(
   let lastDbg = { t: 0, playerScreenX: 0, playerScreenY: 0, camX: 0, camY: 0 };
   let perfLog: number[][] | null = null;
   const look = { x: 0, y: 0 };
-  let path: { x: number; y: number }[] = [];
+  let path: { x: number; y: number; layer: number }[] = [];
+  /** Sim clock (s): advanced only in the fixed step, so the train is identical at any frame rate. */
+  let simT = 0;
+  /** Ride zoom: the view is one integer scale lower while riding (a wider look at the line). */
+  let rideZoom = false;
+  /** Raised pieces that fade to about half opacity while the ground hero is behind them. */
+  const pieces: { rect: Rect; key: number; a: number }[] = [];
+  let keyOfHero = 0;
+  let lastDrawT = 0;
   let pending: Location | null = null;
   const keys = new Set<string>();
   const cam = { x: 0, y: 0 };
@@ -184,18 +269,30 @@ export function createTown(
   let lastPlace = '';
   let lastPrompt = '';
   let interior: { id: InteriorId; label: string } | null = null;
-  let near: { kind: 'loc'; loc: Location } | { kind: 'npc'; npc: Npc } | { kind: 'poi'; poi: Poi } | null = null;
+  let near: { kind: 'loc'; loc: Location } | { kind: 'npc'; npc: Npc } | { kind: 'poi'; poi: Poi } | { kind: 'station'; i: number } | null = null;
   // Quests, discovery, activities (iteration 4).
   let qs: QuestState = loadState();
-  let activity: { kind: 'fish'; s: FishingState } | { kind: 'race'; s: RaceState } | { kind: 'kart'; s: KartState } | null = null;
-  /** The kart circuit's centreline (provided by the layout); empty until the circuit exists. */
-  const KART_TRACK: readonly { x: number; y: number }[] = (PoiData as { KART_TRACK?: { x: number; y: number }[] }).KART_TRACK ?? [];
+  let activity: { kind: 'fish'; s: FishingState } | { kind: 'race'; s: RaceState } | { kind: 'kart'; s: KartSession } | { kind: 'ride'; s: RideState } | null = null;
   let held = false;
   let pressed = false;
   // Kart mode: touch controls feed this (merged with the keyboard); a seed per race; where the hero stood before.
-  const kartTouch = { steer: 0, gas: 0, brake: 0, drift: false, on: false };
-  let kartSeed = 1;
+  const kartTouch = { steer: 0, gas: 0, brake: 0, drift: false, on: false, reset: false };
+  let kartSeed = (Date.now() & 0xffff) + 1;
   let kartReturn: { x: number; y: number } | null = null;
+  let kartStage: RaceStage | null = null;
+  const kartPin = newInput();
+  const kartKeys = { left: false, right: false, up: false, down: false, brakeKey: false, drift: false, reset: false };
+  const kartSounds: CarSoundRow[] = [];
+  let profile: Profile | null = null;
+  const audio = cb.audio ?? null;
+  const store = (): Storage | null => {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  };
+  const getProfile = () => (profile ??= loadProfile(store()));
   let lastActivityLabel = '';
   const commit = (ev: Parameters<typeof applyEvent>[1]) => {
     const r = applyEvent(qs, ev);
@@ -222,28 +319,17 @@ export function createTown(
   };
 
   // ---------------- collision ----------------
-  const block = (x0: number, y0: number, x1: number, y1: number) => {
-    for (let cy = Math.max(0, Math.floor(y0 / CELL)); cy <= Math.min(GH - 1, Math.floor(y1 / CELL)); cy++)
-      for (let cx = Math.max(0, Math.floor(x0 / CELL)); cx <= Math.min(GW - 1, Math.floor(x1 / CELL)); cx++) blocked[cy * GW + cx] = 1;
-  };
-  for (let cy = 0; cy < GH; cy++)
-    for (let cx = 0; cx < GW; cx++) {
-      const t = terrain[Math.floor((cy * CELL) / TILE) * TW + Math.floor((cx * CELL) / TILE)];
-      if (t === T.Water || t === T.Cliff) blocked[cy * GW + cx] = 1;
-      if (cx < 2 || cy < 2 || cx >= GW - 2 || cy >= GH - 2) blocked[cy * GW + cx] = 1;
-    }
-  const free = (x: number, y: number) => {
-    const cx = Math.floor(x / CELL);
-    const cy = Math.floor(y / CELL);
-    return cx >= 0 && cy >= 0 && cx < GW && cy < GH && !blocked[cy * GW + cx];
-  };
-  const feetFree = (x: number, y: number) => free(x - 4, y - 3) && free(x + 3, y - 3) && free(x - 4, y) && free(x + 3, y);
+  /** Things standing on the ground (inclusive pixel bounds, like the old grid). */
+  const block = (x0: number, y0: number, x1: number, y1: number) => navBlock(nav, x0, y0, x1 + 0.01, y1 + 0.01);
+  const free = (x: number, y: number) => navFree(nav, 0, x, y);
+  /** The feet box fits at (x, y) on the level the player stands on. */
+  const feetFree = (x: number, y: number) => navFeetFree(nav, me.layer, x, y);
   const tileAt = (x: number, y: number) => terrain[Math.max(0, Math.min(TH - 1, Math.floor(y / TILE))) * TW + Math.max(0, Math.min(TW - 1, Math.floor(x / TILE)))];
 
-  function add(a: Anchored | Anim, x: number, y: number, shadow?: [number, number, number, number]) {
+  function add(a: Anchored | Anim, x: number, y: number, shadow?: [number, number, number, number], key = y) {
     const anim: Anim = 'frames' in a ? a : { frames: [a], fps: 0 };
     sortables.push({
-      y,
+      y: key,
       draw: (c, cx, cy, t) => {
         if (shadow) castShadow(c, x + shadow[0] - cx, y + shadow[1] - cy, shadow[2], shadow[3]);
         const f = anim.fps && !reduced ? anim.frames[Math.floor(t * anim.fps + x * 0.013) % anim.frames.length] : anim.frames[0];
@@ -306,6 +392,21 @@ export function createTown(
       if (b.chimney) chimneys.push({ x: x + b.chimney.x, y: y + b.chimney.y });
       if (b.beacon) beacons.push({ x: x + b.beacon.x, y: y + b.beacon.y });
     }
+    // The Lantern Quarter's houses (decorative, with collision) and the grown world's scenery (towers, falls, stones, walls, stations).
+    for (const h of HOUSES) {
+      await slice();
+      const b = building(h);
+      landmarks.push({ b, x: h.x, y: h.y, kind: 'house' });
+      block(h.x + b.footprint.x0, h.y + b.footprint.y0, h.x + b.footprint.x1, h.y + b.footprint.y1 - 2);
+      sortables.push({ y: h.y, draw: (c, cx, cy) => c.drawImage(b.sprite.canvas, Math.round(h.x - b.ax - cx), Math.round(h.y - b.ay - cy)) });
+      if (b.chimney) chimneys.push({ x: h.x + b.chimney.x, y: h.y + b.chimney.y });
+    }
+    for (const sc of SCENERY) {
+      await slice();
+      const a = sceneryArt(sc);
+      add(a, sc.x, sc.y);
+      if (sc.solid && sc.solid.hw > 0) block(sc.x - sc.solid.hw, sc.y - sc.solid.d, sc.x + sc.solid.hw, sc.y);
+    }
     // Points of interest are real things in the world (the dragon on its roost, the stone, the map table, the arch).
     for (const p of POIS) {
       await slice();
@@ -324,8 +425,8 @@ export function createTown(
       block(x - a.ax + 1, y - Math.min(8, a.sprite.h * 0.5), x - a.ax + a.sprite.w - 2, y);
     };
     const placements = [
-      ...[...PROPS, ...ARCADE_CABINETS, ...DECOR].map((p) => ({ p, make: PROP_KINDS[p.kind] ?? FANTASY_KINDS[p.kind] ?? FLORA_KINDS[p.kind] })),
-      ...FLORA.map((p) => ({ p, make: FLORA_KINDS[p.kind] ?? FANTASY_KINDS[p.kind] ?? PROP_KINDS[p.kind] })), // flora placements prefer flora kinds
+      ...[...PROPS, ...ARCADE_CABINETS, ...GROWN_PROPS, ...DECOR].filter((p) => !coveredByStructure(p.x, p.y)).map((p) => ({ p, make: PROP_KINDS[p.kind] ?? FANTASY_KINDS[p.kind] ?? FLORA_KINDS[p.kind] })),
+      ...FLORA.filter((p) => !coveredByStructure(p.x, p.y)).map((p) => ({ p, make: FLORA_KINDS[p.kind] ?? FANTASY_KINDS[p.kind] ?? PROP_KINDS[p.kind] })), // flora placements prefer flora kinds
     ];
     for (const { p, make } of placements) {
       await slice();
@@ -335,6 +436,12 @@ export function createTown(
       if (p.solid) solidRect(a, p.x, p.y);
     }
     cb.onBoot(0.15);
+    // Raised structures. Piers go in after every fixed thing (so they never land on one) and before the trees.
+    const npcSegs: [number, number, number, number][] = [];
+    for (const n of NPCS) for (let i = 0; i < n.route.length; i++) npcSegs.push([n.route[i].x, n.route[i].y, n.route[(i + 1) % n.route.length].x, n.route[(i + 1) % n.route.length].y]);
+    placePiers(nav, terrain, roadMask(), npcSegs);
+    finishLinks(nav);
+    await buildRaised(slice);
     // Trees: only on grass, clear of roads, buildings, water, props and each other.
     const placed: { x: number; y: number }[] = [];
     const clearOf = (x: number, y: number) =>
@@ -349,7 +456,7 @@ export function createTown(
       !placed.some((q) => Math.hypot(q.x - x, q.y - y) < 18);
     for (const tc of buildTreeCandidates()) {
       await slice();
-      if (!clearOf(tc.x, tc.y)) continue;
+      if (!clearOf(tc.x, tc.y) || coveredByStructure(tc.x, tc.y)) continue;
       placed.push(tc);
       treeSpots.push({ x: tc.x, y: tc.y, kind: tc.kind });
       const a = tree(tc.kind, tc.seed);
@@ -383,6 +490,112 @@ export function createTown(
     snapCam();
     cb.onReady();
     start();
+    // the race network takes a few hundred ms to build: do it while the visitor is still looking around
+    const warm = () => {
+      if (!destroyed) worldCourses();
+    };
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(warm, { timeout: 10000 });
+    else window.setTimeout(warm, 4000);
+  }
+
+  /** Draw `a` (or rows [sy0, sy1) of it) with its anchor at (x, y); only the part on screen is copied. */
+  function blit(a: Anchored, x: number, y: number, cx: number, cy: number, sy0 = 0, sy1 = a.sprite.h) {
+    const dx = Math.round(x - a.ax - cx);
+    const dy = Math.round(y - a.ay - cy);
+    const sx0 = Math.max(0, -dx);
+    const sx1 = Math.min(a.sprite.w, view.W + 1 - dx);
+    const r0 = Math.max(sy0, -dy);
+    const r1 = Math.min(sy1, view.H + 1 - dy);
+    if (sx1 <= sx0 || r1 <= r0) return;
+    ctx.drawImage(a.sprite.canvas, sx0, r0, sx1 - sx0, r1 - r0, dx + sx0, dy + r0, sx1 - sx0, r1 - r0);
+  }
+
+  /** Sort key of the deck piece under an upper-level point: the span's south edge on the ground (32 px slices for tall decks). */
+  const SLICE = 32;
+  function spanKeyAt(s: Span, y: number): number {
+    const r = spanRect(s);
+    if (s.dir === 'h') return spanKey(s);
+    return r.y0 + Math.min(s.length, Math.max(1, Math.ceil((y - r.y0) / SLICE)) * SLICE) + s.rise;
+  }
+  function deckKeyAt(x: number, y: number): number {
+    for (const s of SPANS) {
+      const r = spanRect(s);
+      if (x >= r.x0 - 3 && x < r.x1 + 3 && y >= r.y0 - 3 && y <= r.y1 + 3) return spanKeyAt(s, y);
+    }
+    return y + RISE_VIADUCT;
+  }
+  /** Draw order of the hero on the upper level: just after the piece he stands on. */
+  function upperKey(x: number, y: number): number {
+    const up = upperAt(x, y);
+    if (up?.flight) return flightGeom(up.flight).footY + 0.5;
+    if (up?.span) return spanKeyAt(up.span, y) + 0.5;
+    return deckKeyAt(x, y) + 0.5;
+  }
+  /** The ground point below an upper-level one (stairs interpolate the rise). */
+  function groundOf(x: number, y: number, layer: number) {
+    if (layer === 0) return { x, y };
+    const up = upperAt(x, y);
+    if (up?.flight) {
+      const g = flightGeom(up.flight);
+      return { x, y: y + up.flight.rise * Math.max(0, Math.min(1, 1 - (y - g.deck.y0) / Math.max(1, g.deck.y1 - g.deck.y0))) };
+    }
+    return { x, y: y + (up?.span?.rise ?? RISE_VIADUCT) };
+  }
+
+  async function buildRaised(slice: () => Promise<void>) {
+    for (const p of nav.piers) {
+      const s = SPANS.find((q) => q.id === p.span)!;
+      add(pierSprite(s, Math.round(p.x * 7 + p.y * 13)), p.x, p.y, undefined, p.y - 0.01);
+    }
+    for (const s of SPANS) {
+      await slice();
+      const a = deckSprite(s);
+      const r = spanRect(s);
+      const par = s.kind === 'bridge' ? parapetSprite(s.length) : null;
+      if (s.dir === 'h') {
+        const piece = { rect: { x0: r.x0 - a.ax, y0: r.y0 - a.ay, x1: r.x0 - a.ax + a.sprite.w, y1: r.y0 - a.ay + a.sprite.h }, key: spanKey(s), a: 1 };
+        pieces.push(piece);
+        sortables.push({
+          y: piece.key,
+          draw: (c, cx, cy) => {
+            c.globalAlpha = piece.a;
+            blit(a, r.x0, r.y0, cx, cy);
+            if (par) blit(par, r.x0, r.y0 + 6, cx, cy);
+            c.globalAlpha = 1;
+          },
+        });
+      } else {
+        const n = Math.ceil(s.length / SLICE);
+        const piece = { rect: { x0: r.x0 - a.ax, y0: r.y0 - a.ay, x1: r.x0 - a.ax + a.sprite.w, y1: r.y0 - a.ay + a.sprite.h }, key: spanKey(s), a: 1 };
+        pieces.push(piece);
+        for (let k = 0; k < n; k++) {
+          const sy0 = k === 0 ? 0 : a.ay + k * SLICE;
+          const sy1 = k === n - 1 ? a.sprite.h : a.ay + (k + 1) * SLICE;
+          sortables.push({
+            y: r.y0 + Math.min(s.length, (k + 1) * SLICE) + s.rise,
+            draw: (c, cx, cy) => {
+              c.globalAlpha = piece.a;
+              blit(a, r.x0, r.y0, cx, cy, sy0, sy1);
+              c.globalAlpha = 1;
+            },
+          });
+        }
+      }
+    }
+    for (const f of FLIGHTS) {
+      const a = flightSprite(f);
+      const g = flightGeom(f);
+      const piece = { rect: { x0: f.x - a.ax, y0: g.footY - a.ay, x1: f.x - a.ax + a.sprite.w, y1: g.footY - a.ay + a.sprite.h }, key: g.footY, a: 1 };
+      pieces.push(piece);
+      sortables.push({
+        y: g.footY,
+        draw: (c, cx, cy) => {
+          c.globalAlpha = piece.a;
+          blit(a, f.x, g.footY, cx, cy);
+          c.globalAlpha = 1;
+        },
+      });
+    }
   }
 
   function enter(l: Location) {
@@ -394,15 +607,16 @@ export function createTown(
   }
 
   // ---------------- movement ----------------
-  function placeAt(x: number, y: number) {
-    // Nearest free spot (spiral search).
+  function placeAt(x: number, y: number, layer = 0) {
+    // Nearest free spot (spiral search) on the level asked for.
     for (let r = 0; r < 64; r += 4)
       for (let a = 0; a < 16; a++) {
         const px = x + Math.round(Math.cos((a / 16) * Math.PI * 2) * r);
         const py = y + Math.round(Math.sin((a / 16) * Math.PI * 2) * r);
-        if (feetFree(px, py)) {
+        if (navFeetFree(nav, layer, px, py)) {
           me.x = px;
           me.y = py;
+          me.layer = layer;
           prev.x = px; // no interpolation streak across a teleport
           prev.y = py;
           baby.x = baby.px = px - 14;
@@ -415,56 +629,43 @@ export function createTown(
       }
   }
 
-  /** True when the feet box can walk the straight segment a->b (sampled every 2 px). */
-  function lineClear(a: { x: number; y: number }, b: { x: number; y: number }) {
+  /** True when the feet box can walk the straight segment a->b on one level (sampled every 2 px). */
+  function lineClear(a: { x: number; y: number }, b: { x: number; y: number }, layer: number) {
     const d = Math.hypot(b.x - a.x, b.y - a.y);
     const n = Math.max(1, Math.ceil(d / 2));
-    for (let i = 1; i <= n; i++) if (!feetFree(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n)) return false;
+    for (let i = 1; i <= n; i++) if (!navFeetFree(nav, layer, a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n)) return false;
     return true;
   }
-  /** String-pull the grid path: keep only the corners the feet box cannot cut, so clicks walk in straight lines. */
-  function smoothPath(from: { x: number; y: number }, pts: { x: number; y: number }[]) {
+  /**
+   * String-pull the grid path: keep only the corners the feet box cannot cut, so clicks walk in straight lines.
+   * Each run of one level is pulled on its own; the cell where the level changes always stays a waypoint.
+   */
+  function smoothPath(from: { x: number; y: number; layer: number }, pts: { x: number; y: number; layer: number }[]) {
     if (pts.length < 2) return pts;
-    const out: { x: number; y: number }[] = [];
-    let anchor = from;
+    const out: { x: number; y: number; layer: number }[] = [];
+    let anchor: { x: number; y: number } = from;
     let i = 0;
     while (i < pts.length) {
-      let j = Math.min(pts.length - 1, i + 24);
-      while (j > i && !lineClear(anchor, pts[j])) j--;
-      out.push(pts[j]);
-      anchor = pts[j];
-      i = j + 1;
+      const layer = pts[i].layer;
+      let end = i;
+      while (end + 1 < pts.length && pts[end + 1].layer === layer) end++;
+      let k = i;
+      while (k <= end) {
+        let j = Math.min(end, k + 24);
+        while (j > k && !lineClear(anchor, pts[j], layer)) j--;
+        out.push(pts[j]);
+        anchor = pts[j];
+        k = j + 1;
+      }
+      i = end + 1;
     }
     return out;
   }
-  function walkTo(x: number, y: number, then: Location | null) {
-    const sc = Math.floor(me.y / CELL) * GW + Math.floor(me.x / CELL);
-    let goal = Math.floor(y / CELL) * GW + Math.floor(x / CELL);
-    if (blocked[goal]) {
-      let best = -1;
-      let bd = Infinity;
-      const gx = goal % GW;
-      const gy = (goal / GW) | 0;
-      for (let dy = -6; dy <= 6; dy++)
-        for (let dx = -6; dx <= 6; dx++) {
-          const nx = gx + dx;
-          const ny = gy + dy;
-          if (nx < 0 || ny < 0 || nx >= GW || ny >= GH || blocked[ny * GW + nx]) continue;
-          const d = dx * dx + dy * dy + (dy < 0 ? 2 : 0); // prefer standing in front (south) of things
-          if (d < bd) {
-            bd = d;
-            best = ny * GW + nx;
-          }
-        }
-      if (best < 0) return;
-      goal = best;
-    }
-    const cells = astar(blocked, GW, GH, sc, goal);
+  /** Walk to a point on a level (0 ground, 1 raised), then optionally open a location. */
+  function walkTo(x: number, y: number, then: Location | null, layer = 0) {
+    const cells = findPath(nav, { layer: me.layer, x: me.x, y: me.y }, { layer, x, y });
     if (!cells) return;
-    path = smoothPath(
-      { x: me.x, y: me.y },
-      cells.slice(1).map((i) => ({ x: (i % GW) * CELL + CELL / 2, y: ((i / GW) | 0) * CELL + CELL / 2 + 2 })),
-    );
+    path = smoothPath({ x: me.x, y: me.y, layer: me.layer }, cells.slice(1));
     pending = then;
     focus = null;
   }
@@ -476,7 +677,7 @@ export function createTown(
     for (const o of [1, 2, 3, -1, -2, -3]) {
       const nx = axis === 'x' ? me.x + along * dt : me.x + o;
       const ny = axis === 'x' ? me.y + o : me.y + along * dt;
-      if (feetFree(nx, ny) && feetFree(me.x, me.y)) {
+      if (stepLayer(nav, me.layer, me.x, me.y, nx, ny) >= 0 && feetFree(me.x, me.y)) {
         const k = Math.min(1, (40 * dt) / Math.abs(o));
         if (axis === 'x') me.y += o * k;
         else me.x += o * k;
@@ -487,9 +688,10 @@ export function createTown(
   }
 
   function step(dt: number) {
+    simT += dt;
     if (interior) return;
     stepActivity(dt);
-    const frozen = activity?.kind === 'fish' || activity?.kind === 'kart' || (activity?.kind === 'race' && activity.s.phase !== 'run');
+    const frozen = activity?.kind === 'fish' || activity?.kind === 'kart' || activity?.kind === 'ride' || (activity?.kind === 'race' && activity.s.phase !== 'run');
     let vx = 0;
     let vy = 0;
     let arrive = 1;
@@ -549,16 +751,24 @@ export function createTown(
     if (vel.x || vel.y) {
       const ox = me.x;
       const oy = me.y;
-      if (feetFree(me.x + vel.x * dt, me.y)) me.x += vel.x * dt;
-      else if (!nudge('x', dt)) vel.x = 0;
-      if (feetFree(me.x, me.y + vel.y * dt)) me.y += vel.y * dt;
-      else if (!nudge('y', dt)) vel.y = 0;
+      if (activity?.kind !== 'ride') {
+        const lx = stepLayer(nav, me.layer, me.x, me.y, me.x + vel.x * dt, me.y);
+        if (lx >= 0) {
+          me.x += vel.x * dt;
+          me.layer = lx;
+        } else if (!nudge('x', dt)) vel.x = 0;
+        const ly = stepLayer(nav, me.layer, me.x, me.y, me.x, me.y + vel.y * dt);
+        if (ly >= 0) {
+          me.y += vel.y * dt;
+          me.layer = ly;
+        } else if (!nudge('y', dt)) vel.y = 0;
+      }
       if (me.x === ox && me.y === oy && path.length) path = []; // stuck: give up
       me.walk += Math.hypot(me.x - ox, me.y - oy);
     }
     me.moving = Math.hypot(vel.x, vel.y) > 12;
     // Companion: hover a little behind the player along the path they walked.
-    if (qs.companion) {
+    if (qs.companion && activity?.kind !== 'ride') {
       const last = trail[trail.length - 1];
       if (!last || Math.hypot(last.x - me.x, last.y - me.y) > 2) trail.push({ x: me.x, y: me.y });
       if (trail.length > 40) trail.shift();
@@ -581,12 +791,23 @@ export function createTown(
     }
     // Camera follows inside the fixed step so it is interpolated with the player (no relative wobble).
     // A gentle look-ahead (<= 10 px) along the walking direction, low-passed so it never twitches.
-    const lk = reduced || focus || activity ? 0 : 1;
+    const riding = activity?.kind === 'ride';
+    const lk = reduced || focus || (activity && !riding) ? 0 : 1;
     const lkk = 1 - Math.exp(-dt * 2.6);
-    look.x += (Math.max(-10, Math.min(10, vel.x * 0.12)) * lk - look.x) * lkk;
-    look.y += (Math.max(-10, Math.min(10, vel.y * 0.12)) * lk - look.y) * lkk;
+    let lax = Math.max(-10, Math.min(10, vel.x * 0.12));
+    let lay = Math.max(-10, Math.min(10, vel.y * 0.12));
+    if (riding) {
+      // Ride camera: look a little way down the line, in proportion to the train's speed (none under reduced motion).
+      const tr = trainAt(simT);
+      const hd = railAt(tr.s);
+      const f = Math.min(1, tr.speed / 120) * 26;
+      lax = Math.cos(hd.a) * f;
+      lay = Math.sin(hd.a) * f;
+    }
+    look.x += (lax * lk - look.x) * lkk;
+    look.y += (lay * lk - look.y) * lkk;
     const ct = camTarget();
-    const ck = reduced ? 1 : 1 - Math.exp(-dt * 6.5);
+    const ck = reduced ? 1 : 1 - Math.exp(-dt * (riding ? 9 : 6.5));
     cam.x += (ct.x - cam.x) * ck;
     cam.y += (ct.y - cam.y) * ck;
     // End the long exponential tail so the camera comes to rest instead of creeping a device pixel at a time.
@@ -622,13 +843,55 @@ export function createTown(
     }
   }
 
-  function endActivity() {
-    // Leaving the karts: the hero goes back where he stood by the arch, not on the circuit.
-    if (activity?.kind === 'kart' && kartReturn) {
-      placeAt(kartReturn.x, kartReturn.y);
-      kartReturn = null;
+  /** The station the train is at, or the nearest one behind/ahead when it runs (used when a ride has to end on the spot). */
+  function stationNow(): number {
+    const tr = trainAt(simT);
+    if (tr.at >= 0) return tr.at;
+    let best = 0;
+    let bd = Infinity;
+    STOPS.forEach((s, i) => {
+      const d = Math.abs(s - tr.s);
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    });
+    return best;
+  }
+
+  /** `station`: where a ride ends (default: the one the train is at / nearest to). */
+  function endActivity(station?: number) {
+    // Leaving the karts: a finished race is committed first; the hero goes back where he stood by the arch.
+    if (activity?.kind === 'kart') {
+      const r = activity.s.race;
+      if (r && (r.phase === 'finish' || r.phase === 'results') && !activity.s.saved) commitKartRace(activity.s);
+      if (kartReturn) {
+        placeAt(kartReturn.x, kartReturn.y);
+        kartReturn = null;
+      }
       kartTouch.on = false;
       keys.clear();
+      audio?.cars([]);
+      audio?.ambience(zoneNow());
+      if (kartStage !== null) {
+        kartStage = null;
+        cb.onRace?.(null);
+      }
+    }
+    // Getting off the train: onto the platform of that station, on the upper level.
+    if (activity?.kind === 'ride') {
+      const st = STATIONS[station ?? stationNow()];
+      rideZoom = false;
+      layout();
+      placeAt(st.at.x, st.at.y, 1);
+      me.dir = 'down';
+      dir8 = 'down';
+      focus = null;
+      look.x = 0;
+      look.y = 0;
+      fade = reduced ? 0 : 0.7;
+      snapCam();
+      cb.onToast(`You step off at ${st.name}.`);
     }
     activity = null;
     held = false;
@@ -637,47 +900,273 @@ export function createTown(
     cb.onActivity(null);
   }
 
-  function restartKarts() {
+  /** Board the train that stands at station i. */
+  function boardTrain(i: number) {
+    const st = STATIONS[i];
+    path = [];
+    pending = null;
+    vel.x = 0;
+    vel.y = 0;
+    keys.clear();
+    cb.onPrompt(null);
+    lastPrompt = '';
+    activity = { kind: 'ride', s: { at: i, wantOff: false, card: { name: st.name, t: simT }, eta: 0 } };
+    me.layer = 1;
+    rideZoom = true;
+    layout();
+    fade = reduced ? 0 : 0.7;
+    const tr = trainAt(simT);
+    const p = railAt(tr.s);
+    me.x = prev.x = p.x;
+    me.y = prev.y = p.y;
+    snapCam();
+    cb.onToast('Riding the enchanted railway. Press Esc to get off at the next stop.');
+    audio?.play('whistle');
+    emitImpact('station');
+  }
+
+  /** Esc / the touch button: get off at the next stop (right away if the train is standing at one). */
+  function leaveRide() {
+    if (activity?.kind !== 'ride') return;
+    const tr = trainAt(simT);
+    if (tr.at >= 0) return endActivity(tr.at);
+    activity.s.wantOff = true;
+    lastActivityLabel = '';
+    cb.onToast(`Getting off at ${STATIONS[tr.next].name}.`);
+  }
+
+  /** Instant travel (reduced motion): step off at the next stop without riding there. */
+  function rideSkip() {
+    if (activity?.kind !== 'ride') return;
+    const tr = trainAt(simT);
+    endActivity(tr.at >= 0 ? (tr.at + 1) % STATIONS.length : tr.next);
+  }
+
+  // ---------------- karts ----------------
+  /** Where the sound bed belongs: the wood in the north-west, the harbour in the south, the town otherwise. */
+  function zoneNow(): 'town' | 'wood' | 'harbour' | 'race' {
+    if (activity?.kind === 'kart' && activity.s.race) return 'race';
+    const tx = me.x / TILE;
+    const ty = me.y / TILE;
+    if (tx < 34 && ty < 31) return 'wood';
+    if (ty > 62) return 'harbour';
+    return 'town';
+  }
+
+  function setKartStage(stage: RaceStage | null) {
+    if (stage === kartStage) return;
+    kartStage = stage;
+    cb.onRace?.(stage);
+  }
+
+  function setupNow(): RaceSetup {
+    if (activity?.kind === 'kart') return activity.s.setup;
+    return fitSetup(loadSetup(store()), getProfile());
+  }
+
+  /** Open the garage at the arch: nothing moves until a race is chosen. */
+  function openGarage() {
+    kartReturn = { x: me.x, y: me.y };
+    activity = { kind: 'kart', s: menuSession(fitSetup(loadSetup(store()), getProfile()), reduced) };
+    path = [];
+    pending = null;
+    vel.x = 0;
+    vel.y = 0;
+    keys.clear();
+    lastActivityLabel = '';
+    setKartStage('menu');
+    audio?.play('ui');
+    cb.onToast('Kart garage: pick a course and a kart, then start your engine. Esc to leave.');
+  }
+
+  function beginRace(setup: RaceSetup) {
     if (activity?.kind !== 'kart') return;
-    activity = { kind: 'kart', s: startKarts(kartSeed++, reduced) };
+    const env = { terrain, blocked: (x: number, y: number) => !navFree(nav, 0, x, y), profile: getProfile(), reduced };
+    const s = startSession(env, setup, kartSeed++);
+    activity = { kind: 'kart', s };
+    const pk = s.race!.racers[0].car;
+    me.x = prev.x = pk.x;
+    me.y = prev.y = pk.y;
+    keys.clear();
+    fade = reduced ? 0 : 0.8;
     lastActivityLabel = '';
     snapCam();
+    fillHud(s);
+    setKartStage('countdown');
+    audio?.ambience('race');
+    cb.onToast(`${s.course!.name}: ${s.hud.laps > 1 ? `${s.hud.laps} laps` : 'one run'}. Hold the gas as the last light goes on for a boost start.`);
+  }
+
+  function restartKarts() {
+    if (activity?.kind !== 'kart' || !activity.s.race) return;
+    const s = activity.s;
+    if (s.race && (s.race.phase === 'finish' || s.race.phase === 'results') && !s.saved) commitKartRace(s);
+    beginRace(s.setup);
+  }
+
+  function kartToMenu() {
+    if (activity?.kind !== 'kart') return;
+    const s = activity.s;
+    if (s.race && (s.race.phase === 'finish' || s.race.phase === 'results') && !s.saved) commitKartRace(s);
+    const pos = kartReturn;
+    activity = { kind: 'kart', s: menuSession(s.setup, reduced) };
+    if (pos) {
+      me.x = prev.x = pos.x;
+      me.y = prev.y = pos.y;
+    }
+    fade = reduced ? 0 : 0.6;
+    lastActivityLabel = '';
+    snapCam();
+    audio?.cars([]);
+    audio?.ambience(zoneNow());
+    setKartStage('menu');
+  }
+
+  /** Commit a finished race: the profile (race.ts does the learning), the journal, the sounds. Once per race. */
+  function commitKartRace(ks: KartSession) {
+    if (ks.saved) return;
+    ks.saved = true;
+    const profile = getProfile();
+    const r = buildResults(ks, profile);
+    saveProfile(store(), profile);
+    if (!r) return;
+    const best = ks.course?.id === 'paddock';
+    qs = {
+      ...qs,
+      kartBest: best && r.commit?.record && r.me.time > 0 ? r.me.time : qs.kartBest,
+      kartBestLap: best && r.bestLap != null ? Math.min(qs.kartBestLap ?? Infinity, r.bestLap) : qs.kartBestLap,
+      kartWins: (qs.kartWins ?? 0) + (r.rows.length > 1 && r.me.place === 1 ? 1 : 0),
+      kartCoins: (qs.kartCoins ?? 0) + r.coins,
+    };
+    saveState(qs);
+    cb.onJournal(qs);
+    cb.onToast(r.rows.length > 1 ? (r.me.place === 1 ? `You won on ${r.course}!` : `${r.course}: ${ordinal(r.me.place).toLowerCase()} place`) : `${r.course}: ${r.me.time.toFixed(1)} s`);
+    for (const k of r.newKarts) cb.onToast(`New kart unlocked: ${k.name}`);
+    if (r.me.podium) audio?.play('podium');
+  }
+
+  /** Race events -> sound and impact frames (the visuals are handled by karts.ts). */
+  function kartEvent(ks: KartSession, e: RaceEvent) {
+    const race = ks.race!;
+    const pl = race.racers[0].car;
+    const pan = Math.max(-1, Math.min(1, (e.x - pl.x) / 240));
+    const mine = e.id === 0;
+    switch (e.type) {
+      case 'lights':
+        audio?.play('lights', { value: e.a });
+        break;
+      case 'go':
+        audio?.play('go');
+        emitImpact('start');
+        break;
+      case 'start-boost':
+        if (mine) audio?.play('start-boost');
+        break;
+      case 'checkpoint':
+        audio?.play('checkpoint');
+        break;
+      case 'lap':
+        if (mine) audio?.play('lap');
+        break;
+      case 'final-lap':
+        audio?.play('final-lap');
+        break;
+      case 'finish':
+        if (mine) {
+          audio?.play('finish');
+          emitImpact('finish');
+        }
+        break;
+      case 'coin':
+        audio?.play('coin', { value: e.a });
+        break;
+      case 'boost':
+        if (mine) audio?.play('boost', { value: e.a });
+        break;
+      case 'drift-tier':
+        if (mine) audio?.play('drift-tier', { value: Math.min(2, e.a) });
+        break;
+      case 'great-drift':
+        if (mine) {
+          audio?.play('great-drift');
+          emitImpact('drift');
+        }
+        break;
+      case 'overtake':
+        audio?.play('overtake');
+        emitImpact('overtake');
+        break;
+      case 'wall':
+        if (mine) audio?.play('wall', { gain: Math.min(1, e.a / 160) });
+        break;
+      case 'bump':
+        audio?.play('bump', { pan, gain: Math.min(1, e.a / 120) });
+        break;
+      case 'respawn':
+        if (mine) audio?.play('respawn');
+        break;
+    }
+  }
+
+  function kartInput(ks: KartSession) {
+    kartKeys.left = keys.has('arrowleft') || keys.has('a');
+    kartKeys.right = keys.has('arrowright') || keys.has('d');
+    kartKeys.up = keys.has('arrowup') || keys.has('w');
+    kartKeys.down = keys.has('arrowdown') || keys.has('s');
+    kartKeys.brakeKey = keys.has('z') || keys.has('x') || keys.has('b');
+    kartKeys.drift = keys.has('shift') || keys.has(' ');
+    kartKeys.reset = keys.has('r');
+    mapInput(ks, kartKeys, kartTouch, kartPin);
   }
 
   function stepActivity(dt: number) {
     if (!activity) return;
     const press = pressed;
     pressed = false;
+    if (activity.kind === 'ride') {
+      const r = activity.s;
+      const tr = trainAt(simT);
+      const p = railAt(tr.s);
+      me.x = p.x;
+      me.y = p.y;
+      me.moving = false;
+      if (tr.at !== r.at) {
+        r.at = tr.at;
+        if (tr.at >= 0) {
+          const st = STATIONS[tr.at];
+          if (r.wantOff) return endActivity(tr.at);
+          r.card = { name: st.name, t: simT };
+          cb.onToast(`Arriving at ${st.name}.`);
+          emitImpact('station', { caption: st.name.toUpperCase() });
+        }
+      }
+      const label = tr.at >= 0 ? `Riding the railway: stopped at ${STATIONS[tr.at].name}` : `Riding the railway: next stop ${STATIONS[tr.next].name}`;
+      if (label !== lastActivityLabel) {
+        lastActivityLabel = label;
+        cb.onActivity(label);
+      }
+      return;
+    }
     if (activity.kind === 'kart') {
       const ks = activity.s;
-      const prevPhase = ks.race.phase;
-      const kb = keys.has('shift') || keys.has(' ') ? true : false;
-      const kin = {
-        steer: kartTouch.on && kartTouch.steer !== 0 ? kartTouch.steer : (keys.has('arrowright') || keys.has('d') ? 1 : 0) - (keys.has('arrowleft') || keys.has('a') ? 1 : 0),
-        gas: Math.max(kartTouch.on ? kartTouch.gas : 0, keys.has('arrowup') || keys.has('w') ? 1 : 0),
-        brake: Math.max(kartTouch.on ? kartTouch.brake : 0, keys.has('arrowdown') || keys.has('s') ? 1 : 0),
-        drift: kb || (kartTouch.on && kartTouch.drift),
-        analog: kartTouch.on && kartTouch.steer !== 0 && Math.abs(kartTouch.steer) < 1,
-      };
-      stepKarts(ks, dt, kin);
+      me.moving = false;
+      if (!ks.race) {
+        if (lastActivityLabel !== 'Kart garage') {
+          lastActivityLabel = 'Kart garage';
+          cb.onActivity('Kart garage');
+        }
+        return;
+      }
+      kartInput(ks);
+      const events = stepSession(ks, dt, kartPin);
       const pk = ks.race.racers[0].car;
       me.x = pk.x;
       me.y = pk.y;
-      if (ks.race.phase === 'finish' && prevPhase === 'race') {
-        const r = kartResult(ks, qs.kartBest ?? null, qs.kartBestLap ?? null);
-        qs = {
-          ...qs,
-          kartBest: r.record ? r.time : qs.kartBest,
-          kartBestLap: r.lapRecord ? r.bestLap : qs.kartBestLap ?? r.bestLap,
-          kartWins: (qs.kartWins ?? 0) + (r.place === 1 ? 1 : 0),
-          kartCoins: (qs.kartCoins ?? 0) + r.coins,
-        };
-        saveState(qs);
-        cb.onJournal(qs);
-        cb.onToast(r.place === 1 ? `You won the kart race in ${r.time.toFixed(1)} s!` : `Kart race: ${ordinal(r.place).toLowerCase()} place in ${r.time.toFixed(1)} s`);
-      }
+      for (const e of events) kartEvent(ks, e);
       const ph = ks.race.phase;
-      const label = ph === 'countdown' ? 'Kart race starting' : ph === 'race' ? `Kart race: lap ${Math.min(LAPS, ks.race.racers[0].lap + 1)} of ${LAPS}, ${ordinal(placeOf(ks.race)).toLowerCase()} place` : 'Kart race finished';
+      if (ph === 'results' && !ks.saved) commitKartRace(ks);
+      setKartStage(ph);
+      const label = ph === 'countdown' ? 'Kart race starting' : ph === 'race' ? 'Kart race under way' : ph === 'finish' ? 'Kart race finished' : 'Kart race results';
       if (label !== lastActivityLabel) {
         lastActivityLabel = label;
         cb.onActivity(label);
@@ -723,7 +1212,7 @@ export function createTown(
   function camTarget() {
     const f = focus ?? me;
     // Karts: look ahead along the velocity (smoothed in karts.ts) so the road ahead stays readable.
-    const lk = activity?.kind === 'kart' ? activity.s.look : null;
+    const lk = activity?.kind === 'kart' && activity.s.race ? activity.s.look : null;
     return {
       x: Math.max(0, Math.min(WORLD_W - view.W, f.x + (lk ? lk.x : look.x) - view.W / 2)),
       y: Math.max(0, Math.min(WORLD_H - view.H, f.y + (lk ? lk.y : look.y) - 12 - view.H / 2)),
@@ -785,7 +1274,7 @@ export function createTown(
 
   /** The player: 8-direction hero, breathing idle, fishing poses, or riding a mount during the race. */
   function drawHero(x: number, y: number, cx: number, cy: number, t: number) {
-    if (activity?.kind === 'kart') return; // the hero is in the red kart
+    if (activity?.kind === 'kart' && activity.s.race) return; // the hero is in the kart
     const put = (a: Anchored, ax = x, ay = y) => ctx.drawImage(a.sprite.canvas, snap(ax - a.ax - cx), snap(ay - a.ay - cy));
     if (activity?.kind === 'race') {
       const m = qs.companion ? mounts.dragon : mounts.pony;
@@ -831,7 +1320,7 @@ export function createTown(
     }
     // Interpolated camera snapped to device pixels. Static art is drawn at integer logical offsets from
     // (cx, cy); the sub-pixel remainder becomes a whole-device-pixel translate, so the world glides smoothly.
-    const shk = activity?.kind === 'kart' ? shakeOffset(activity.s, t) : 0; // <= 2 px on wall hits, never under reduced motion
+    const shk = activity?.kind === 'kart' && activity.s.race ? shakeOffset(activity.s, t) : 0; // <= 2 px on wall hits, never under reduced motion
     const camIx = camPrev.x + (cam.x - camPrev.x) * alpha;
     const camIy = camPrev.y + (cam.y - camPrev.y) * alpha;
     const camX = snap(camIx) + shk;
@@ -853,7 +1342,16 @@ export function createTown(
       for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) ctx.drawImage(ground.chunks[r * ground.cols + c], c * CS - cx, r * CS - cy);
     }
     drawWater(t, cx, cy);
-    if (activity?.kind === 'kart') drawKartGround(ctx, activity.s, cx, cy, view.W, view.H, t);
+    // Raised spans cast a soft shadow on the ground below them (the span's rect moved down by its rise).
+    ctx.fillStyle = PAL.K;
+    ctx.globalAlpha = 0.2;
+    for (const sp of SPANS) {
+      const g = spanGround(sp);
+      if (g.x1 < cx || g.x0 > cx + view.W || g.y1 < cy || g.y0 > cy + view.H) continue;
+      ctx.fillRect(g.x0 - cx, g.y0 - cy, g.x1 - g.x0, g.y1 - g.y0);
+    }
+    ctx.globalAlpha = 1;
+    if (activity?.kind === 'kart' && activity.s.race) drawKartGround(ctx, activity.s, cx, cy, view.W, view.H, t);
 
     // Y-sorted world.
     const list: Sortable[] = [];
@@ -866,8 +1364,9 @@ export function createTown(
       if (roost) list.push({ y: roost.y + 1, draw: () => drawOffer(roost.x, roost.y - 40, cx, cy, t) });
     }
     // Characters render at positions interpolated between the last two fixed simulation steps.
+    const clear = activity?.kind === 'kart' ? activity.s.fns : null; // villagers keep off the race roads
     for (const n of npcs)
-      if (n.x > cx - 20 && n.x < cx + view.W + 20) {
+      if (n.x > cx - 20 && n.x < cx + view.W + 20 && !(clear && clear.nearRoute(n.x, n.y))) {
         const p = npcPrev.get(n) ?? n;
         const nx = relX(p.x + (n.x - p.x) * alpha);
         const ny = relY(p.y + (n.y - p.y) * alpha);
@@ -885,19 +1384,44 @@ export function createTown(
       if (p.x < cx - 20 || p.x > cx + view.W + 20 || p.y < cy - 20 || p.y > cy + view.H + 30) continue;
       list.push({ y: p.y, draw: () => drawPickup(p, cx, cy, t) });
     }
-    if (qs.companion) {
+    if (qs.companion && activity?.kind !== 'ride') {
       if (!babySpr) babySpr = babyDragon();
       const bx = relX(baby.px + (baby.x - baby.px) * alpha);
       const by = relY(baby.py + (baby.y - baby.py) * alpha);
       const frames = babySpr[baby.dir];
       const f = frames[reduced ? 0 : Math.floor(t * 6) % frames.length];
-      list.push({ y: by, draw: () => ctx.drawImage(f.sprite.canvas, snap(bx - f.ax - cx), snap(by - f.ay - cy)) });
+      list.push({ y: me.layer === 1 ? keyOfHero - 0.3 : by, draw: () => ctx.drawImage(f.sprite.canvas, snap(bx - f.ax - cx), snap(by - f.ay - cy)) });
     }
-    if (activity?.kind === 'kart') kartItems(activity.s, alpha, snap, list);
+    if (activity?.kind === 'kart' && activity.s.race) kartItems(activity.s, alpha, snap, list);
     const px = relX(prev.x + (me.x - prev.x) * alpha);
     const py = relY(prev.y + (me.y - prev.y) * alpha);
     lastDbg = { t, playerScreenX: Math.round((px - camX) * s), playerScreenY: Math.round((py - camY) * s), camX: Math.round(camX * s), camY: Math.round(camY * s) };
-    list.push({ y: py, draw: () => drawHero(px, py, cx, cy, t) });
+    // The hero's draw key: upper level = just after the deck or stair he stands on; in the link rows of a stair he
+    // is drawn in front of its foot; on the ground by his y.
+    const linkF = me.layer === 0 ? FLIGHTS.find((f) => { const g = flightGeom(f); return px >= g.link.x0 - 4 && px < g.link.x1 + 4 && py >= g.link.y0 - 6 && py < g.footY + 4; }) : undefined;
+    const heroKey = me.layer === 1 ? upperKey(px, py) : linkF ? flightGeom(linkF).footY + 0.5 : py;
+    keyOfHero = heroKey;
+    // Spans, stairs: about half opacity while the ground hero is hidden behind them (never when he is on the upper level).
+    const dtf = Math.min(0.1, Math.max(0, t - lastDrawT));
+    lastDrawT = t;
+    for (const pc of pieces) {
+      const hidden = me.layer === 0 && !linkF && activity?.kind !== 'ride' && py < pc.key && px + 8 > pc.rect.x0 && px - 8 < pc.rect.x1 && py > pc.rect.y0 && py - 30 < pc.rect.y1;
+      const target = hidden ? 0.5 : 1;
+      pc.a = reduced ? target : pc.a + (target - pc.a) * Math.min(1, dtf * 10);
+      if (Math.abs(pc.a - target) < 0.02) pc.a = target;
+    }
+    if (activity?.kind !== 'ride') list.push({ y: heroKey, draw: () => drawHero(px, py, cx, cy, t) });
+    // The enchanted train: one always-running loop, the same function of the sim clock everywhere.
+    {
+      const tr = trainAt(simT - STEP * (1 - alpha));
+      for (const car of carsAt(tr.s)) {
+        if (car.x < cx - 40 || car.x > cx + view.W + 40 || car.y < cy - 60 || car.y > cy + view.H + 60) continue;
+        const a = carSprite(car.heading, car.engine);
+        const rx = relX(car.x);
+        const ry = relY(car.y);
+        list.push({ y: deckKeyAt(car.x, car.y) + 0.4, draw: () => ctx.drawImage(a.sprite.canvas, snap(rx - a.ax - cx), snap(ry - a.ay - cy)) });
+      }
+    }
     list.sort((a, b) => a.y - b.y);
     for (const s of list) s.draw(ctx, cx, cy, t);
 
@@ -939,19 +1463,41 @@ export function createTown(
         ctx.fillRect(Math.round(bx - cx) + 1, Math.round(by - cy), 1, flap ? 1 : 2);
       }
     }
-    if (activity?.kind === 'kart') drawKartFx(ctx, activity.s, cx, cy, t);
+    if (activity?.kind === 'kart' && activity.s.race) drawKartFx(ctx, activity.s, cx, cy, t);
     drawActivityWorld(cx, cy, t);
     // Screen-space UI (no camera offset).
     ctx.setTransform(s, 0, 0, s, 0, 0);
     if (activity?.kind === 'fish') drawFishingUI(ctx, activity.s, view.W, view.H);
     if (activity?.kind === 'race') drawRaceUI(ctx, activity.s, view.W, view.H, RACE_TRACK.length - 1, qs.bestRace);
-    if (activity?.kind === 'kart') drawKartUI(ctx, activity.s, view.W, view.H, t, qs.kartBest ?? null);
+    if (activity?.kind === 'kart') drawKartConfetti(ctx, activity.s, view.W, view.H);
+    if (activity?.kind === 'ride' && activity.s.card) drawStationCard(activity.s.card, simT);
     if (fade > 0) {
       ctx.globalAlpha = Math.min(1, fade);
       ctx.fillStyle = PAL.K;
       ctx.fillRect(0, 0, view.W, view.H);
       ctx.globalAlpha = 1;
     }
+  }
+
+  /** The station name card shown on arrival: a small parchment plate at the top of the screen. */
+  function drawStationCard(card: { name: string; t: number }, now: number) {
+    const age = now - card.t;
+    if (age < 0 || age > 4.4) return;
+    const a = reduced ? 1 : Math.min(1, age / 0.35, (4.4 - age) / 0.6);
+    const label = card.name.toUpperCase();
+    const w = textWidth(label) + 16;
+    const x = Math.round((view.W - w) / 2);
+    const y = 16;
+    ctx.globalAlpha = Math.max(0, a);
+    ctx.fillStyle = PAL.K;
+    ctx.fillRect(x - 1, y - 1, w + 2, 22);
+    ctx.fillStyle = PAL['6'];
+    ctx.fillRect(x, y, w, 20);
+    ctx.fillStyle = PAL.I;
+    ctx.fillRect(x, y, w, 1);
+    ctx.fillRect(x, y + 19, w, 1);
+    drawText(ctx, label, x + 8, y + 7, '3');
+    ctx.globalAlpha = 1;
   }
 
   function drawPickup(p: Poi, cx: number, cy: number, t: number) {
@@ -1048,55 +1594,80 @@ export function createTown(
   }
 
   // ---------------- interaction + DOM sync ----------------
+  function stationPrompt(i: number): string {
+    const tr = trainAt(simT);
+    if (tr.at === i) return tr.eta > 0.8 ? 'BOARD THE TRAIN' : 'TRAIN LEAVING';
+    const n = Math.max(1, Math.ceil(untilAt(simT, i)));
+    return `NEXT TRAIN IN ${n}S`;
+  }
+
   function updateNear() {
+    // Level 0 reaches doors, villagers and things on the ground; level 1 only the platform's boarding point.
+    // Discovery and the place label use the ground below the hero (the upper level is drawn raised).
+    const gp = groundOf(me.x, me.y, me.layer);
     let best: typeof near = null;
     let bd = NEAR;
-    for (const l of LOCATIONS) {
-      const d = Math.hypot(l.at.x - me.x, l.at.y - me.y);
-      if (d < bd) {
-        bd = d;
-        best = { kind: 'loc', loc: l };
+    if (me.layer === 0) {
+      for (const l of LOCATIONS) {
+        const d = Math.hypot(l.at.x - me.x, l.at.y - me.y);
+        if (d < bd) {
+          bd = d;
+          best = { kind: 'loc', loc: l };
+        }
       }
-    }
-    for (const n of npcs) {
-      if (!n.line) continue;
-      const d = Math.hypot(n.x - me.x, n.y - me.y);
-      if (d < 20 && d < bd) {
-        bd = d;
-        best = { kind: 'npc', npc: n };
+      for (const n of npcs) {
+        if (!n.line) continue;
+        const d = Math.hypot(n.x - me.x, n.y - me.y);
+        if (d < 20 && d < bd) {
+          bd = d;
+          best = { kind: 'npc', npc: n };
+        }
       }
-    }
-    for (const p of POIS) {
-      if (!poiActive(p)) continue;
-      const d = Math.hypot(p.x - me.x, p.y - me.y);
-      if (d < 24 && d < bd) {
-        bd = d;
-        best = { kind: 'poi', poi: p };
+      for (const p of POIS) {
+        if (!poiActive(p) || p.action.type === 'board') continue;
+        const d = Math.hypot(p.x - me.x, p.y - me.y);
+        if (d < 24 && d < bd) {
+          bd = d;
+          best = { kind: 'poi', poi: p };
+        }
+      }
+    } else {
+      for (let i = 0; i < STATIONS.length; i++) {
+        const d = Math.hypot(STATIONS[i].at.x - me.x, STATIONS[i].at.y - me.y);
+        if (d < 56 && d < bd + 30) {
+          bd = d;
+          best = { kind: 'station', i };
+        }
       }
     }
     if (activity) best = null; // no prompts while busy
     near = best;
     // Discovery: walking close to a place marks it on the map (and counts for "visit" objectives).
     for (const l of LOCATIONS) {
-      if (qs.discovered.includes(l.id) || Math.hypot(l.at.x - me.x, l.at.y - me.y) > 96) continue;
+      if (qs.discovered.includes(l.id) || Math.hypot(l.at.x - gp.x, l.at.y - gp.y) > 96) continue;
       qs = { ...qs, discovered: [...qs.discovered, l.id] };
       saveState(qs);
       cb.onToast(`Discovered: ${l.label}`);
+      audio?.play('discovery');
       commit({ visit: l.id });
     }
     for (const p of POIS) {
-      if (!p.mapped || qs.discovered.includes(p.id) || Math.hypot(p.x - me.x, p.y - me.y) > 80) continue;
+      if (!p.mapped || qs.discovered.includes(p.id) || Math.hypot(p.x - gp.x, p.y - gp.y) > (p.radius ?? 80)) continue;
       qs = { ...qs, discovered: [...qs.discovered, p.id] };
       saveState(qs);
       cb.onToast(`Discovered: ${p.label}`);
+      audio?.play('discovery');
+      if (p.id === 'roost' || p.id === 'wyrm') emitImpact('dragon');
       commit({ visit: p.id });
     }
-    const key = best ? (best.kind === 'loc' ? best.loc.id : best.kind === 'poi' ? 'poi:' + best.poi.id : 'npc:' + best.npc.name) : '';
+    const stText = best && best.kind === 'station' ? stationPrompt(best.i) : '';
+    const key = best ? (best.kind === 'loc' ? best.loc.id : best.kind === 'poi' ? 'poi:' + best.poi.id : best.kind === 'station' ? `st:${best.i}:${stText}` : 'npc:' + best.npc.name) : '';
     if (key !== lastPrompt) {
       lastPrompt = key;
       if (!best) cb.onPrompt(null);
       else if (best.kind === 'loc') cb.onPrompt({ x: best.loc.at.x, y: best.loc.at.y - 40, text: best.loc.prompt });
       else if (best.kind === 'poi') cb.onPrompt({ x: best.poi.x, y: best.poi.y - 30, text: best.poi.prompt });
+      else if (best.kind === 'station') cb.onPrompt({ x: STATIONS[best.i].at.x, y: STATIONS[best.i].at.y - 40, text: stText });
       else cb.onPrompt({ x: best.npc.x, y: best.npc.y - 30, text: 'TALK' });
     }
     // Place label: nearest location within 170 px.
@@ -1104,11 +1675,18 @@ export function createTown(
     let pg = 'Explore';
     let pd = 170;
     for (const l of LOCATIONS) {
-      const d = Math.hypot(l.at.x - me.x, l.at.y - me.y);
+      const d = Math.hypot(l.at.x - gp.x, l.at.y - gp.y);
       if (d < pd) {
         pd = d;
         pl = l.label;
         pg = l.group;
+      }
+    }
+    if (me.layer === 1) {
+      const st = STATIONS.find((x) => Math.hypot(x.at.x - me.x, x.at.y - me.y) < 90);
+      if (st) {
+        pl = `${st.name} station`;
+        pg = 'Railway';
       }
     }
     if (pl !== lastPlace) {
@@ -1119,7 +1697,11 @@ export function createTown(
 
   function act() {
     if (!near) return;
-    if (near.kind === 'loc') enter(near.loc);
+    if (near.kind === 'station') {
+      const tr = trainAt(simT);
+      if (tr.at === near.i && tr.eta > 0.8) boardTrain(near.i);
+      else cb.onToast(tr.at === near.i ? 'The train is pulling out. Wait for the next one.' : `The train is not in yet: about ${Math.max(1, Math.ceil(untilAt(simT, near.i)))} s.`);
+    } else if (near.kind === 'loc') enter(near.loc);
     else if (near.kind === 'poi') {
       const p = near.poi;
       const a = p.action;
@@ -1135,15 +1717,7 @@ export function createTown(
         vel.x = 0;
         vel.y = 0;
       } else if (a.type === 'race' && p.id === 'karts') {
-        if (KART_TRACK.length >= 4) {
-          kartReturn = { x: me.x, y: me.y };
-          activity = { kind: 'kart', s: startKarts(kartSeed++, reduced) };
-          path = [];
-          pending = null;
-          vel.x = 0;
-          vel.y = 0;
-          cb.onToast('Kart race: arrows / WASD to drive, Shift or Space to drift. Two laps. Esc to leave.');
-        }
+        openGarage();
       } else if (a.type === 'race') {
         accept('race');
         placeAt(RACE_TRACK[0].x, RACE_TRACK[0].y);
@@ -1209,7 +1783,38 @@ export function createTown(
     const ay = snap(camPrev.y + (cam.y - camPrev.y) * alpha);
     anchor.style.transform = `translate3d(${-ax * view.S}px, ${-ay * view.S}px, 0)`;
     updateNear();
+    soundFrame(dt);
     raf = requestAnimationFrame(frame);
+  }
+
+  // ---------------- sound ----------------
+  let lastZone = '';
+  let trainClock = 0;
+  let trainPrevAt = -2;
+  /** Once per frame: the audio clock, the bed for the zone, the engines of a race and the elevated train. */
+  function soundFrame(dt: number) {
+    if (activity?.kind === 'kart' && activity.s.race) fillHud(activity.s);
+    if (!audio) return;
+    audio.update(dt);
+    const z = zoneNow();
+    if (z !== lastZone) {
+      lastZone = z;
+      audio.ambience(z);
+    }
+    if (activity?.kind === 'kart' && activity.s.race) audio.cars(carSounds(activity.s, kartSounds));
+    trainClock += dt;
+    if (trainClock < 0.1) return;
+    trainClock = 0;
+    const tr = trainAt(simT);
+    const p = railAt(tr.s);
+    const dx = p.x - me.x;
+    const dy = p.y - me.y;
+    const d = Math.hypot(dx, dy);
+    audio.train(!interior && d < 720 ? { moving: Math.min(1, tr.speed / 120), dx, dy } : null);
+    if (tr.at !== trainPrevAt) {
+      if (trainPrevAt !== -2 && d < 520) audio.play(tr.at >= 0 ? 'arrive' : 'depart', { pan: Math.max(-1, Math.min(1, dx / 320)) });
+      trainPrevAt = tr.at;
+    }
   }
 
   function start() {
@@ -1221,6 +1826,13 @@ export function createTown(
 
   function layout() {
     view = computeView(stage.clientWidth, stage.clientHeight, window.devicePixelRatio || 1, zoom);
+    if (rideZoom && view.s > 1) {
+      // On the train the view is one integer scale lower: a wider look at the line (still whole device pixels per art pixel).
+      const s = view.s - 1;
+      const vw = Math.max(1, Math.round(stage.clientWidth * view.dpr));
+      const vh = Math.max(1, Math.round(stage.clientHeight * view.dpr));
+      view = { ...view, s, W: Math.ceil(vw / s), H: Math.ceil(vh / s), S: s / view.dpr };
+    }
     // Device-resolution backing store; art is scaled up by an integer transform when drawing.
     canvas.width = view.W * view.s;
     canvas.height = view.H * view.s;
@@ -1239,16 +1851,34 @@ export function createTown(
   const onKeyDown = (e: KeyboardEvent) => {
     if (inputLocked || dialogOpen() || isTyping()) return;
     const k = e.key.toLowerCase();
-    if (activity?.kind === 'kart' && (k === 'shift' || k === ' ' || k === 'enter' || k === 'r')) {
-      // Shift / Space drift; at the results Enter / Space / R race again.
-      if (activity.s.race.phase === 'results' && k !== 'shift') restartKarts();
-      else if (k === 'shift' || k === ' ') keys.add(k);
-      e.preventDefault();
-    } else if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd'].includes(k)) {
+    if (activity?.kind === 'kart') {
+      // Esc always leaves. A focused button, link or field (the garage, the results, the sound mixer) keeps its own
+      // Space / Enter / arrows: the game only takes the keys while the focus is on the page itself.
+      if (k === 'escape') {
+        endActivity();
+        e.preventDefault();
+        return;
+      }
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.('button, a[href], select, input, textarea, summary, [role="radio"], [role="option"], [role="slider"], .race-ui')) return;
+      const ph = activity.s.race?.phase;
+      if (ph === 'countdown' || ph === 'race' || ph === 'finish') {
+        if (KART_KEYS.includes(k)) {
+          keys.add(k);
+          e.preventDefault();
+        }
+      } else if (k === 'r' && ph === 'results') {
+        restartKarts();
+        e.preventDefault();
+      }
+      return;
+    }
+    if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd'].includes(k)) {
       keys.add(k);
       e.preventDefault();
     } else if (k === 'escape' && activity) {
-      endActivity();
+      if (activity.kind === 'ride') leaveRide();
+      else endActivity();
       e.preventDefault();
     } else if (k === 'e' || ((k === 'enter' || k === ' ') && (document.activeElement === document.body || document.activeElement === canvas))) {
       if (activity) {
@@ -1259,6 +1889,7 @@ export function createTown(
     } else if (k === '+' || k === '=') api.setZoom(1);
     else if (k === '-') api.setZoom(0);
   };
+  const KART_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd', ' ', 'shift', 'z', 'x', 'b', 'r'];
   const onKeyUp = (e: KeyboardEvent) => {
     const k = e.key.toLowerCase();
     keys.delete(k);
@@ -1269,20 +1900,22 @@ export function createTown(
   const onPointer = (e: PointerEvent) => {
     if (!ready || inputLocked) return;
     const r = canvas.getBoundingClientRect();
-    if (activity?.kind === 'kart') {
-      // Driving: taps on the canvas never walk or open anything; only the results buttons answer.
-      if (activity.s.race.phase === 'results') {
-        const b = kartButtons(view.W, view.H);
-        const lx = (e.clientX - r.left) / view.S;
-        const ly = (e.clientY - r.top) / view.S;
-        const hit = (q: { x: number; y: number; w: number; h: number }) => lx >= q.x - 3 && lx <= q.x + q.w + 3 && ly >= q.y - 3 && ly <= q.y + q.h + 3;
-        if (hit(b.again)) restartKarts();
-        else if (hit(b.leave)) endActivity();
-      }
-      return;
-    }
+    if (activity?.kind === 'kart') return; // the garage, the HUD and the results are page elements: the canvas ignores taps
+    if (activity?.kind === 'ride') return; // on the train: taps do nothing (the Get off button and Esc do)
     const wx = cam.x + (e.clientX - r.left) / view.S;
     const wy = cam.y + (e.clientY - r.top) / view.S;
+    // A click on a deck or a stair goes to the upper level, unless the hero is under that very deck (then he walks below).
+    const up = upperAt(wx, wy);
+    if (up) {
+      const under = me.layer === 0 && up.span && (() => {
+        const g = spanGround(up.span);
+        return me.x > g.x0 - 6 && me.x < g.x1 + 6 && me.y > g.y0 - 10 && me.y < g.y1 + 10;
+      })();
+      if (!under) {
+        walkTo(wx, wy, null, 1);
+        return;
+      }
+    }
     // Clicked a building or a location point? Walk to its door, then open it.
     for (const bl of buildings) {
       const { b, x, y } = bl;
@@ -1348,9 +1981,13 @@ export function createTown(
       paintWorldMap(c, {
         terrain,
         trees: treeSpots,
-        buildings: buildings.map(({ b, x, y, loc }) => ({ x0: x + b.footprint.x0, y0: y + b.footprint.y0, x1: x + b.footprint.x1, y1: y + b.footprint.y1, roof: loc.building?.roof === 'thatch' ? 'A' : loc.building?.roof === 'teal' ? 'U' : loc.building?.roof === 'slate' ? 'n' : loc.building?.roof === 'pink' ? 'P' : loc.building?.roof === 'violet' ? 'X' : loc.building?.roof === 'plank' ? 'D' : 'z' })).concat(landmarks.map(({ b, x, y, kind }) => ({ x0: x + b.footprint.x0, y0: y + b.footprint.y0, x1: x + b.footprint.x1, y1: y + b.footprint.y1, roof: kind === 'castle' ? 'N' : kind === 'stable' ? 'A' : 'm' }))),
+        buildings: buildings.map(({ b, x, y, loc }) => ({ x0: x + b.footprint.x0, y0: y + b.footprint.y0, x1: x + b.footprint.x1, y1: y + b.footprint.y1, roof: loc.building?.roof === 'thatch' ? 'A' : loc.building?.roof === 'teal' ? 'U' : loc.building?.roof === 'slate' ? 'n' : loc.building?.roof === 'pink' ? 'P' : loc.building?.roof === 'violet' ? 'X' : loc.building?.roof === 'plank' ? 'D' : 'z' })).concat(landmarks.map(({ b, x, y, kind }) => ({ x0: x + b.footprint.x0, y0: y + b.footprint.y0, x1: x + b.footprint.x1, y1: y + b.footprint.y1, roof: kind === 'castle' ? 'N' : kind === 'stable' ? 'A' : kind === 'house' ? 'z' : 'm' }))),
       }),
-    where: () => ({ x: me.x, y: me.y, dir: me.dir }),
+    // The ground below the hero (on a platform or the train the drawn position is raised): the minimap and the compass use it.
+    where: () => {
+      const g = activity?.kind === 'ride' ? { x: me.x, y: me.y + RISE_VIADUCT } : groundOf(me.x, me.y, me.layer);
+      return { x: g.x, y: g.y, dir: me.dir, layer: me.layer };
+    },
     travelTo(x, y) {
       fade = reduced ? 0 : 1.2;
       path = [];
@@ -1359,15 +1996,56 @@ export function createTown(
       placeAt(x, y);
       if (reduced) snapCam();
     },
-    stopActivity: () => endActivity(),
+    // The stop button / Esc: on the train that means "get off at the next stop"; everything else ends on the spot.
+    stopActivity: () => (activity?.kind === 'ride' ? leaveRide() : endActivity()),
+    rideInfo: () => {
+      if (activity?.kind !== 'ride') return null;
+      const tr = trainAt(simT);
+      return { next: STATIONS[tr.next].name, at: tr.at >= 0 ? STATIONS[tr.at].name : null, leaving: activity.s.wantOff, reduced };
+    },
+    rideSkip: () => rideSkip(),
     setKartInput(i) {
       kartTouch.on = !!i;
       kartTouch.steer = i?.steer ?? 0;
       kartTouch.gas = i?.gas ?? 0;
       kartTouch.brake = i?.brake ?? 0;
       kartTouch.drift = !!i?.drift;
+      kartTouch.reset = !!i?.reset;
     },
-    kartState: () => (activity?.kind === 'kart' ? { phase: activity.s.race.phase, speed: Math.hypot(activity.s.race.racers[0].car.vx, activity.s.race.racers[0].car.vy), restart: restartKarts, race: activity.s.race } : null),
+    kartState: () => {
+      if (activity?.kind !== 'kart') return null;
+      const r = activity.s.race;
+      return { phase: r ? r.phase : 'menu', speed: r ? Math.hypot(r.racers[0].car.vx, r.racers[0].car.vy) : 0, restart: restartKarts };
+    },
+    race: {
+      hud: () => (activity?.kind === 'kart' ? activity.s.hud : null),
+      garage: () => (activity?.kind === 'kart' ? garageInfo(getProfile(), activity.s.setup) : null),
+      setup: () => setupNow(),
+      setSetup(patch) {
+        if (activity?.kind !== 'kart') return;
+        const next = fitSetup({ ...activity.s.setup, ...patch }, getProfile());
+        activity.s.setup = next;
+        saveSetup(store(), next);
+      },
+      start() {
+        if (activity?.kind === 'kart') beginRace(activity.s.setup);
+      },
+      again: () => restartKarts(),
+      toMenu: () => kartToMenu(),
+      results: () => (activity?.kind === 'kart' ? activity.s.results : null),
+      outline: () => (activity?.kind === 'kart' ? activity.s.outline : []),
+      probe: (x, y) => {
+        if (activity?.kind !== 'kart' || !activity.s.fns) return null;
+        const f = activity.s.fns;
+        return { solid: f.solid(x, y), surface: String(f.surfaceAt(x, y)), lane: f.nearRoute(x, y), nav: !navFree(nav, 0, x, y) };
+      },
+      debug: () => raceDebug(),
+      forgetLearning() {
+        const p = getProfile();
+        p.routes = {};
+        saveProfile(store(), p);
+      },
+    },
     discovered: () => qs.discovered,
     debug: () => lastDbg,
     isOutdoors: () => !interior && fade <= 0.02,
@@ -1407,15 +2085,18 @@ export function createTown(
       fade = reduced ? 0 : 1.2;
       path = [];
       pending = null;
+      endActivity(); // a ride, a race or a fishing line ends where it is: the map's fast travel always works
       placeAt(l.at.x, l.at.y + 8);
       me.dir = 'up';
       focus = null;
       if (reduced) snapCam();
     },
-    teleportTo(x, y) {
+    teleportTo(x, y, layer = 0) {
       fade = reduced ? 0 : 1.2;
       path = [];
-      placeAt(x, y);
+      pending = null;
+      endActivity();
+      placeAt(x, y, layer);
       if (reduced) snapCam();
     },
     focusLocation(id) {
@@ -1452,8 +2133,38 @@ export function createTown(
       g.putImageData(img, 0, 0);
       g.fillStyle = PAL.z;
       for (const { b, x, y } of buildings) g.fillRect(Math.floor((x + b.footprint.x0) / TILE), Math.floor((y + b.footprint.y0) / TILE), Math.ceil((b.footprint.x1 - b.footprint.x0) / TILE), 2);
+      for (const { b, x, y } of landmarks) g.fillRect(Math.floor((x + b.footprint.x0) / TILE), Math.floor((y + b.footprint.y0) / TILE), Math.ceil((b.footprint.x1 - b.footprint.x0) / TILE), 2);
+      paintRailOverlay(g, 1);
     },
   };
+  /** ?racedebug: the profile as the rivals see it, and the grid of the race in progress. */
+  function raceDebug(): RaceDebug {
+    const p = getProfile();
+    const race = activity?.kind === 'kart' ? activity.s.race : null;
+    const drivers = race
+      ? race.racers
+          .filter((r) => r.driver)
+          .map((r) => {
+            const d = r.driver!;
+            let learned = 0;
+            if (d.learned) for (let i = 0; i < d.learned.w.length; i++) if (d.learned.w[i] > 0) learned++;
+            return { id: r.id, name: r.name, kart: r.kart, difficulty: d.difficulty, aggression: d.me.aggression, risk: d.me.risk, drift: d.me.drift, shortcut: d.me.shortcut, consistency: d.me.consistency, adapt: d.adapt, learnedSections: learned, branchTrips: r.branchTrips };
+          })
+      : [];
+    const pl = race?.racers[0];
+    const ai = race ? race.racers.slice(1) : [];
+    const maxOf = (f: (r: (typeof ai)[number]) => number) => ai.reduce((m, r) => Math.max(m, f(r)), 0);
+    return {
+      profile: summarize(p),
+      track: race ? race.track.key : null,
+      drivers,
+      assist: race ? race.assist : 0,
+      steering: activity?.kind === 'kart' ? activity.s.setup.steering : 'screen',
+      fairness: { player: pl ? { top: pl.params.top, accel: pl.params.accel, grip: pl.params.grip } : { top: 0, accel: 0, grip: 0 }, maxAi: ai.length ? { top: maxOf((r) => r.params.top), accel: maxOf((r) => r.params.accel), grip: maxOf((r) => r.params.grip) } : null },
+      storageBytes: summarize(p).bytes,
+    };
+  }
+
   // Expose player position for the minimap overlay + QA (read-only).
   Object.defineProperty(api, 'player', { get: () => ({ x: me.x, y: me.y }) });
   return api;

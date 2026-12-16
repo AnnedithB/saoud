@@ -19,8 +19,11 @@ import type { TreeKind } from '../art/nature';
  */
 
 export const TILE = 16;
-export const TW = 96;
-export const TH = 80;
+export const TW = 128;
+export const TH = 96;
+/** The original map (iteration 1-7). Everything inside it keeps its coordinates; the world grew east and south only. */
+export const OLD_TW = 96;
+export const OLD_TH = 80;
 export const WORLD_W = TW * TILE;
 export const WORLD_H = TH * TILE;
 
@@ -38,6 +41,7 @@ export const enum T {
 }
 
 const px = (t: number) => t * TILE;
+const OLD_W = OLD_TW * TILE;
 
 // ---------------------------------------------------------------- paths (single source)
 
@@ -70,7 +74,7 @@ export function spline(pts: readonly Pt[], closed: boolean, step = 0.2): [number
 export type Road = { pts: Pt[]; w: number };
 
 /** Roads and footpaths (tile control points, width in tiles). Painted as earth; bridges where they cross water. */
-export const ROADS: Road[] = [
+export const ROADS_BASE: Road[] = [
   // Work street: winds north from the square past RubrixCode and the studio to Switch's forecourt.
   { pts: [[48.5, 31], [50, 28.4], [54, 27.5], [57.4, 25.6], [58.2, 22.6], [55.6, 20.1], [50.5, 20], [45.8, 19.8], [43.6, 17], [44.4, 13.6], [47.6, 11.7], [51, 11.2]], w: 3 },
   // West road: square -> bridge -> cottage lane -> west edge.
@@ -102,9 +106,48 @@ export const ROADS: Road[] = [
   { pts: [[50, 56.4], [53.6, 58.8], [58.5, 59.2], [63.8, 58.6]], w: 2 },
 ];
 
+/**
+ * The grown world (iteration 8): roads of the east downs, the Lantern Quarter and the south shore. They join the old
+ * roads at their old end points and close into loops: quarter -> east downs -> district -> harbour -> sound bridge
+ * -> south shore road -> district, and quarter -> downs -> wizard hill -> downs.
+ */
+export const ROADS_NEW: Road[] = [
+  // East downs road: from the quarter's east end, across the downs, then south to the Lantern Quarter.
+  { pts: [[92.5, 42.5], [97.5, 41], [103, 40.4], [109, 41.6], [113.4, 46], [114.2, 52], [112.4, 58], [111.2, 64]], w: 3 },
+  // North-east road to the wizard's hill, and a link back down to the downs road (a loop).
+  { pts: [[92, 37], [97.5, 34.4], [103.5, 31.6], [109.5, 29.8], [112.4, 26.6], [113.6, 24.2]], w: 2 },
+  { pts: [[109.5, 29.8], [113, 34.5], [113.4, 46]], w: 2 },
+  // Quarter -> south-east lane across the downs, joining the downs road.
+  { pts: [[85, 47.8], [91.5, 52.5], [98, 55.6], [105, 58.4], [112.4, 58]], w: 2 },
+  // Into the Lantern Quarter's square.
+  { pts: [[111.2, 64], [110.6, 68], [108.4, 72]], w: 3 },
+  // Harbour path: from the lighthouse headland round the head of the sound into the district.
+  { pts: [[87, 69.6], [92, 70.6], [97, 71.4], [101, 73.4], [104.5, 75.4]], w: 3 },
+  // District: west door to the plaza, a south way to the shore road, an east loop and the way back up.
+  { pts: [[104.5, 75.4], [108, 75], [112.5, 75], [117.5, 74.4], [120, 70]], w: 2 },
+  { pts: [[120, 70], [119.6, 62], [118.4, 56.6], [112.4, 58]], w: 2 },
+  { pts: [[108.4, 72], [108, 75], [108.6, 79.2], [109.6, 82.2], [104.5, 82.2]], w: 2 },
+  { pts: [[104.5, 75.4], [103, 79], [104.5, 82.2]], w: 2 },
+  // South shore road, west to the fields.
+  { pts: [[104.5, 82.2], [96, 82.4], [88, 82.6], [80, 82.2], [72, 82.8], [63.4, 82.6], [56, 82.4], [46, 82.8], [36, 82.2], [26, 82.6], [16, 82.4], [9, 82.8]], w: 3 },
+  // The sound crossing: a plank bridge from the harbour path to the south shore.
+  { pts: [[62, 66.8], [62.4, 72.4], [62.6, 79], [63.4, 82.6]], w: 3 },
+  // Footpath from the shore road up to the south-west fields.
+  { pts: [[26, 82.6], [24.6, 85.4], [21, 89.6]], w: 2 },
+  // The water mill's lane: a loop off the downs road, past the mill yard on the east river.
+  { pts: [[113.4, 43], [115.6, 43.8], [117.4, 45.4], [116.8, 48.4], [114.2, 50.6]], w: 2 },
+  // The windmill's lane: a loop off the south-east lane, under the sails.
+  { pts: [[98, 55.6], [100.4, 54.6], [103.6, 54.4], [106.4, 55.6], [105, 58.4]], w: 2 },
+];
+
+/** Roads and footpaths. The racing code reads this list, so it stays the single source. */
+export const ROADS: Road[] = [...ROADS_BASE, ...ROADS_NEW];
+
 /** The stream: from the spring in the wood to the lake, then on to the sea (tiles, radius in tiles). */
 export const STREAM_UP: Pt[] = [[21.5, 7.5], [23.5, 10.5], [26, 14], [29, 18], [31, 23], [32, 28.5], [32.6, 33.5], [33, 38], [34, 43], [35.8, 47.5], [38, 51.5]];
 export const STREAM_DOWN: Pt[] = [[38.5, 56], [37.4, 60.5], [36.6, 64.5], [36.2, 69], [36, 73]];
+/** The east river: a waterfall under the wizard's hill, down the downs to the east sea. */
+export const STREAM_EAST: Pt[] = [[119.5, 23.6], [120.3, 28], [121.2, 34], [120.6, 40], [121.8, 46], [123.4, 50]];
 export const SPRING = { x: 21.5, y: 6.5, rx: 3.2, ry: 2.3 };
 export const POND = { x: 24.5, y: 31, rx: 2.9, ry: 2.1 };
 export const LAKE = { x: 39.5, y: 54.6, rx: 6.2, ry: 3.9 };
@@ -136,6 +179,8 @@ export function kartCentreline(): { x: number; y: number; s: number }[] {
 const HILLS = [
   { x: 74.5, y: 9, rx: 12.6, ry: 13, p: 3, stairs: [73, 75] as const },
   { x: 90.4, y: 9, rx: 4.6, ry: 4.4, p: 2.6, stairs: [88, 89] as const },
+  // The wizard's hill in the north-east (iteration 8).
+  { x: 114.5, y: 12.5, rx: 8, ry: 9, p: 2.8, stairs: [113, 114] as const },
 ];
 function inHill(h: (typeof HILLS)[number], tx: number, ty: number) {
   const dx = (tx + 0.5 - h.x) / h.rx;
@@ -155,7 +200,7 @@ export function raisedMask(): Uint8Array {
 const sampled = (r: Road) => spline(r.pts, false);
 
 /** Tiles that must stay clear of solid clutter: roads, paths, bridges, stairs, the race loop and the kart circuit. */
-export function roadMask(): Uint8Array {
+export function roadMask(roads: Road[] = ROADS): Uint8Array {
   const g = buildTerrain();
   const m = new Uint8Array(TW * TH);
   const disc = (cx: number, cy: number, r: number) => {
@@ -163,7 +208,7 @@ export function roadMask(): Uint8Array {
       for (let tx = Math.floor(cx - r - 1); tx <= Math.ceil(cx + r + 1); tx++)
         if (tx >= 0 && ty >= 0 && tx < TW && ty < TH && Math.hypot(tx + 0.5 - cx, ty + 0.5 - cy) < r) m[ty * TW + tx] = 1;
   };
-  for (const r of ROADS) for (const [x, y] of sampled(r)) disc(x, y, r.w / 2 + 0.05);
+  for (const r of roads) for (const [x, y] of sampled(r)) disc(x, y, r.w / 2 + 0.05);
   for (const [x, y] of spline(RACE_LOOP, true)) disc(x, y, 1.6);
   for (let i = 0; i < TW * TH; i++) if (g[i] === T.Track || g[i] === T.Stairs || g[i] === T.Deck) m[i] = 1;
   return m;
@@ -178,6 +223,7 @@ export function buildTerrain(): Uint8Array {
   };
   const R = rng(42);
   // Base: grass, with warm earth around the lively parts of town (square, market, work street, quarter, harbour).
+  // The original 96x80 map is painted first, in its original order, so every old tile keeps its value.
   const EARTH = [
     { x: 48.5, y: 38.5, rx: 11, ry: 9 },
     { x: 52, y: 24, rx: 6, ry: 6 },
@@ -185,18 +231,57 @@ export function buildTerrain(): Uint8Array {
     { x: 73, y: 42, rx: 11, ry: 5 },
     { x: 47, y: 62, rx: 6, ry: 3.5 },
   ];
-  for (let y = 0; y < TH; y++)
-    for (let x = 0; x < TW; x++) {
+  // Earth patches of the grown world: the downs crossroads, the Lantern Quarter, the south shore yards.
+  const EARTH2 = [
+    { x: 112, y: 42, rx: 6, ry: 4 },
+    { x: 108, y: 75, rx: 8, ry: 5.5 },
+    { x: 112, y: 59, rx: 5, ry: 3 },
+    { x: 62, y: 84.5, rx: 6, ry: 2.5 },
+    { x: 24, y: 85, rx: 5, ry: 2.5 },
+  ];
+  for (let y = 0; y < OLD_TH; y++)
+    for (let x = 0; x < OLD_TW; x++) {
       const n = Math.sin(x * 0.61 + R() * 0.4) * Math.cos(y * 0.53) + Math.sin((x + y) * 0.23);
       const inEarth = EARTH.some((e) => Math.hypot((x - e.x) / e.rx, (y - e.y) / e.ry) < 1 + n * 0.12);
       set(x, y, inEarth && n < 0.3 ? T.Dirt : T.Grass);
     }
-  // Beach + sea along the south; a headland for the lighthouse in the south-east.
-  for (let x = 0; x < TW; x++) {
+  const R2 = rng(43);
+  for (let y = 0; y < TH; y++)
+    for (let x = 0; x < TW; x++) {
+      if (x < OLD_TW && y < OLD_TH) continue;
+      const n = Math.sin(x * 0.61 + R2() * 0.4) * Math.cos(y * 0.53) + Math.sin((x + y) * 0.23);
+      const inEarth = EARTH2.some((e) => Math.hypot((x - e.x) / e.rx, (y - e.y) / e.ry) < 1 + n * 0.12);
+      set(x, y, inEarth && n < 0.3 ? T.Dirt : T.Grass);
+    }
+  // Coasts. The old sea along the south is now a sheltered SOUND: the harbour keeps its pier and boats, a south
+  // shore lies beyond it (fields, a shore road, the Lantern Quarter), and the open sea wraps the new south and east.
+  const bank = (x: number) => Math.round(81.6 + Math.sin(x / 6) * 0.8 + Math.sin(x / 11 + 1) * 0.9); // north edge of the south shore
+  const shoreOld = (x: number) => {
     const head = 3.2 * Math.exp(-(((x - 89.5) / 4.5) ** 2));
-    const shore = Math.round(70.6 + Math.sin(x / 5.5) * 0.9 + Math.sin(x / 13 + 2) * 1.2 + head);
+    return Math.round(70.6 + Math.sin(x / 5.5) * 0.9 + Math.sin(x / 13 + 2) * 1.2 + head);
+  };
+  const north = (x: number) => {
+    if (x < 96) return shoreOld(x);
+    const k = Math.min(1, (x - 95) / 6);
+    return Math.round(shoreOld(95) + (bank(x) - shoreOld(95)) * k * k * (3 - 2 * k)); // the sound's head closes in a cove
+  };
+  const outerS = (x: number) => Math.round(92.4 + Math.sin(x / 7) * 0.9 + Math.sin(x / 17 + 2) * 0.7);
+  const outerE = (y: number) => Math.round(123.6 + Math.sin(y / 6.5) * 1.2 + Math.sin(y / 15) * 1.0);
+  for (let x = 0; x < TW; x++) {
     const beach = 3 + Math.round(Math.sin(x / 7 + 1) * 0.8);
-    for (let y = shore - beach; y < TH; y++) set(x, y, y < shore ? T.Sand : T.Water);
+    const sn = north(x);
+    const bk = bank(x);
+    for (let y = sn - beach; y < bk; y++) set(x, y, y < sn ? T.Sand : T.Water);
+    if (sn >= bk) for (let y = bk - 1; y <= bk + 1; y++) set(x, y, T.Sand); // sound closed: a sand bar
+    // the south shore: a two-tile beach on the sound, then grass
+    for (let y = bk; y < bk + 2; y++) set(x, y, T.Sand);
+    // the open sea along the south edge, with a beach
+    const os = outerS(x);
+    for (let y = os - 2; y < TH; y++) set(x, y, y < os ? T.Sand : T.Water);
+  }
+  for (let y = 0; y < TH; y++) {
+    const oe = outerE(y);
+    for (let x = oe - 2; x < TW; x++) set(x, y, x < oe ? T.Sand : T.Water);
   }
   // Water: spring pond, stream, village pond, lake.
   const ell = (e: { x: number; y: number; rx: number; ry: number }, v: T) => {
@@ -217,8 +302,12 @@ export function buildTerrain(): Uint8Array {
   ell(SPRING, T.Water);
   river(STREAM_UP, 1.05, 1.6);
   river(STREAM_DOWN, 1.5, 1.8);
+  river(STREAM_EAST, 0.9, 1.4);
   ell(POND, T.Water);
   ell(LAKE, T.Water);
+  // The Lantern Quarter's canal: a channel from the head of the sound along the south side of the square. The roads
+  // that cross it (below) turn into plank footbridges.
+  for (let x = 98; x < 114; x++) for (let y = 79; y < 81; y++) if (x > 99 || y === 79) set(x, y, T.Water);
   // Hills: grass on top, a cliff ring (two tiles deep on the south face), stairs cut through the south face.
   for (const h of HILLS) {
     const inside = (x: number, y: number) => y >= 0 && inHill(h, x, y);
@@ -239,6 +328,15 @@ export function buildTerrain(): Uint8Array {
   }
   // Fields by the cottage.
   for (let y = 27; y < 33; y++) for (let x = 3; x < 9; x++) if (!(x === 3 && y === 27)) set(x, y, T.Soil);
+  // Crop fields of the grown world: the downs (east) and the south shore.
+  const field = (x0: number, y0: number, x1: number, y1: number) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (get(x, y) === T.Grass) set(x, y, T.Soil);
+  };
+  field(99, 44, 107, 50);
+  field(117, 29, 122, 35);
+  field(14, 88, 30, 91);
+  field(40, 88, 56, 91);
+  field(70, 88, 84, 91);
   // Roads (bridges over water).
   const paint = (cx: number, cy: number, r: number, v: T) => {
     for (let y = Math.floor(cy - r - 1); y <= cy + r + 1; y++)
@@ -257,6 +355,8 @@ export function buildTerrain(): Uint8Array {
   for (let y = 8; y < 13; y++) for (let x = 46; x < 60; x++) if (Math.hypot((x + 0.5 - 53) / 6.2, (y + 0.5 - 11.2) / 1.9) < 1) set(x, y, T.Plaza); // Switch forecourt
   for (let y = 42; y < 49; y++) for (let x = 70; x < 78; x++) if (Math.hypot((x + 0.5 - 73.6) / 3.1, (y + 0.5 - 45.4) / 2.2) < 1) set(x, y, T.Plaza); // makers' court
   for (let y = 18; y < 21; y++) for (let x = 70; x < 79; x++) if (get(x, y) === T.Grass && Math.hypot((x + 0.5 - 74.5) / 4.2, (y + 0.5 - 19.6) / 1.3) < 1) set(x, y, T.Plaza); // castle terrace
+  // The Lantern Quarter's square and the little paved yards (station forecourts are drawn by the structures).
+  for (let y = 70; y < 81; y++) for (let x = 102; x < 115; x++) if (Math.hypot((x + 0.5 - 108.5) / 4.6, (y + 0.5 - 75.5) / 3.4) < 1) set(x, y, T.Plaza);
   // Kart circuit: asphalt tiles cover every pixel within KART_HALF of the centreline (the baker trims to the curve).
   for (const [cx, cy] of spline(KART_LOOP, true, 0.1)) {
     const r = KART_HALF / TILE;
@@ -270,6 +370,8 @@ export function buildTerrain(): Uint8Array {
   // Fishing dock on the lake's north shore (the dock sprite sits on these planks) and the pier into the sea.
   for (let y = 50; y < 53; y++) for (let x = 42; x < 44; x++) set(x, y, y === 50 ? T.Dirt : T.Deck);
   for (let y = 68; y < 78; y++) for (let x = 44; x < 47; x++) if (get(x, y) === T.Water || y >= 70) set(x, y, T.Deck);
+  // A second, narrower pier further east (the sailboats' mooring).
+  for (let y = 69; y < 77; y++) for (let x = 76; x < 78; x++) if (get(x, y) === T.Water || get(x, y) === T.Sand) set(x, y, T.Deck);
   return g;
 }
 
@@ -345,11 +447,11 @@ export const PROPS: PropPlacement[] = [
   { kind: 'lamp', x: px(46), y: px(32), solid: true },
   { kind: 'lamp', x: px(51), y: px(46), solid: true },
   // Signposts at the forks.
-  { kind: 'signpost', x: px(45) + 12, y: px(29) + 12, arg: 'WORK', solid: true },
+  { kind: 'signpost', x: px(45) + 12, y: px(33) + 2, arg: 'WORK', solid: true },
   { kind: 'signpost', x: px(58) + 6, y: px(36) + 12, arg: 'PROJECTS', solid: true },
   { kind: 'signpost', x: px(39), y: px(36) + 8, arg: 'HOME', solid: true },
   { kind: 'signpost', x: px(45) + 14, y: px(50), arg: 'HARBOUR', solid: true },
-  { kind: 'signpost', x: px(59), y: px(28) + 8, arg: 'CASTLE', solid: true },
+  { kind: 'signpost', x: px(59), y: px(32) + 12, arg: 'CASTLE', solid: true },
   { kind: 'signpost', x: px(20) + 8, y: px(41), arg: 'KARTS', solid: true },
   { kind: 'signpost', x: px(20) + 4, y: px(34) + 4, arg: 'RUINS', solid: true },
   // West village.
@@ -358,7 +460,7 @@ export const PROPS: PropPlacement[] = [
   { kind: 'fence', x: px(2) + 8, y: px(26) + 6, arg: '112' },
   { kind: 'fence', x: px(2) + 8, y: px(33) + 6, arg: '112' },
   // Work street.
-  { kind: 'cart', x: px(59) + 8, y: px(30), solid: true },
+  { kind: 'cart', x: px(59) + 8, y: px(32) + 4, solid: true },
   { kind: 'lamp', x: px(46), y: px(25), solid: true },
   { kind: 'lamp', x: px(60), y: px(21), solid: true },
   { kind: 'lamp', x: px(41) + 8, y: px(13), solid: true },
@@ -394,9 +496,10 @@ const NO_TREES: { x: number; y: number; rx: number; ry: number }[] = [
 
 /** Trees: forest borders, the dense enchanted wood, groves and orchards, and scattered trees. */
 export function buildTreeCandidates(): TreePlacement[] {
-  const R = rng(7);
+  let R = rng(7);
   const out: TreePlacement[] = [];
-  const road = roadMask();
+  // The original pass sees only the original roads, so every old tree keeps its place (and its random draws).
+  let road = roadMask(ROADS_BASE);
   const onRoad = (x: number, y: number) => road[Math.max(0, Math.min(TH - 1, Math.floor(y / TILE))) * TW + Math.max(0, Math.min(TW - 1, Math.floor(x / TILE)))] === 1;
   const ok = (x: number, y: number) =>
     !NO_TREES.some((z) => Math.hypot((x - z.x) / z.rx, (y - z.y) / z.ry) < 1) && !onRoad(x - 6, y - 6) && !onRoad(x + 6, y - 6) && !onRoad(x - 6, y + 2) && !onRoad(x + 6, y + 2);
@@ -420,9 +523,9 @@ export function buildTreeCandidates(): TreePlacement[] {
   // Enchanted wood (north-west): dense, darker mix of conifers and round trees.
   stand(12, 22, px(29), px(23), 17, 2200, () => (R() < 0.5 ? 'conifer' : 'round'));
   // Forest border (north edge east of the wood, west and east edges).
-  stand(px(29), 22, WORLD_W, 62, 19, 900, () => (R() < 0.35 ? 'conifer' : 'round'));
+  stand(px(29), 22, OLD_W, 62, 19, 900, () => (R() < 0.35 ? 'conifer' : 'round'));
   stand(12, px(23), 52, px(49), 19, 700, () => (R() < 0.4 ? 'conifer' : 'round'));
-  stand(WORLD_W - 52, px(20), WORLD_W - 12, px(66), 19, 900, () => (R() < 0.4 ? 'conifer' : 'round'));
+  stand(OLD_W - 52, px(20), OLD_W - 12, px(66), 19, 900, () => (R() < 0.4 ? 'conifer' : 'round'));
   // Castle hill: trees behind and beside the keep.
   for (let i = 0; i < 26; i++) push(R() < 0.55 ? 'conifer' : 'round', px(64 + R() * 21), px(3 + R() * 14));
   // Blossom grove (west of the library) and the orchard (between the library and the stream).
@@ -434,7 +537,19 @@ export function buildTreeCandidates(): TreePlacement[] {
   for (let i = 0; i < 10; i++) push(R() < 0.5 ? 'round' : 'fruit', px(86 + R() * 8), px(50 + R() * 14));
   // Scattered trees everywhere else (the engine drops those off grass, on paths or near buildings).
   const kinds: TreeKind[] = ['round', 'round', 'conifer', 'round', 'blossom', 'fruit'];
-  for (let i = 0; i < 170; i++) push(kinds[Math.floor(R() * kinds.length)], Math.floor(R() * WORLD_W), Math.floor(R() * px(68)));
+  for (let i = 0; i < 170; i++) push(kinds[Math.floor(R() * kinds.length)], Math.floor(R() * OLD_W), Math.floor(R() * px(68)));
+  // ---- The grown world (own random stream, all roads): east forest edge, the downs, the south shore.
+  R = rng(8);
+  road = roadMask();
+  const mixed = () => (R() < 0.38 ? 'conifer' : 'round');
+  stand(px(96), 22, px(124), px(26), 21, 700, mixed); // north-east, around the wizard's hill
+  stand(px(97), px(26), px(124), px(48), 21, 600, mixed);
+  stand(px(96), px(48), px(124), px(79), 22, 600, mixed);
+  stand(px(113), px(14), px(124), px(22), 20, 200, () => 'conifer');
+  stand(px(0), px(81), px(128), px(92), 24, 700, mixed); // south shore, thin
+  for (let i = 0; i < 70; i++) push(kinds[Math.floor(R() * kinds.length)], Math.floor(px(96) + R() * px(32)), Math.floor(R() * px(76)));
+  for (let i = 0; i < 40; i++) push(kinds[Math.floor(R() * kinds.length)], Math.floor(R() * px(96)), Math.floor(px(81) + R() * px(10)));
+  for (let i = 0; i < 8; i++) push('blossom', px(99 + (i % 4) * 2.2) + Math.floor(R() * 10), px(52 + Math.floor(i / 4) * 2.4) + Math.floor(R() * 8)); // a blossom copse south of the fields
   return out;
 }
 
@@ -452,4 +567,6 @@ export const NPCS: NpcSpec[] = [
   { look: 8, route: [{ x: px(55), y: px(59.4) }, { x: px(62.4), y: px(59.4) }], name: 'Stable keeper', line: 'Fancy a gallop? One lap of the meadow, through all four flags.' },
   { look: 9, route: [{ x: px(11), y: px(13.8) }, { x: px(16), y: px(13.8) }], name: 'Scholar', line: 'This is the Runner’s Stone. The line carved at its foot is Saoud’s, in Urdu. Press E at the stone to read it.' },
   { look: 6, route: [{ x: px(44), y: px(46) }, { x: px(52), y: px(46) }], name: 'Knight', line: 'A dragon lives on the high rock in the north-east. It is friendly if you are polite.' },
+  { look: 2, route: [{ x: 640, y: 622 }, { x: 704, y: 626 }], name: 'Conductor', line: 'The enchanted railway runs a loop round the whole world and stops at four stations. Climb the stone stairs, wait on the platform, and press E when the train is in.' },
+  { look: 5, route: [{ x: px(105.6), y: px(77.8) }, { x: px(111), y: px(77.8) }], name: 'Lamplighter', line: 'This is the Lantern Quarter, new ground east of the harbour. I light every lantern at dusk.' },
 ];

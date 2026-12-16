@@ -53,14 +53,17 @@ export function cameraAt(te: number, f: number, W: number, H: number) {
 }
 
 export function lookAt(te: number) {
-  const fold = ramp(0.08, 0.78, te) * (1 - 0.45 * ramp(0.95, 1.6, te));
+  // a wall does not crease: the blocks part along their courses instead
+  const fold = 0;
   return {
     fold,
     grade: ramp(0.02, 0.4, te),
     crack: c01((te - 0.34) / 0.62),
-    riverCrack: c01((te - 0.2) / 0.38),
-    heat: 0.18 + 0.82 * ramp(0.42, 0.8, te) * (1 - ramp(1.15, 1.6, te)),
-    gap: 0.016 * ramp(0.55, 0.86, te),
+    riverCrack: 0,
+    rune: c01((te - 0.02) / 1.0),
+    sparks: ramp(0.55, 0.9, te) * (1 - ramp(1.5, 2.1, te)),
+    heat: 0.25 + 0.75 * ramp(0.42, 0.8, te) * (1 - ramp(1.15, 1.6, te)),
+    gap: 0.02 * ramp(0.5, 0.86, te),
     relief: 1 - ramp(2.18, 2.56, te),
     bloom: te < 1.52 ? 0 : 100 * Math.pow(c01((te - 1.52) / 0.85), 1.5),
     drape: ramp(1.96, 2.36, te),

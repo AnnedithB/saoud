@@ -1,4 +1,8 @@
 /**
+ * LEGACY (single-circuit karts). The game now races on src/world/racing/*; this file stays only because kart-art.ts and
+ * ground.ts still paint the old paddock circuit from its Track/buildTrack/posAt helpers. Its AI no longer has any
+ * rubber-banding (it used to slow the leader and speed up the field).
+ *
  * Kart vehicle model and race logic. Pure and deterministic: no DOM, no engine imports, seeded RNG.
  *
  * Conventions (screen space, y points down):
@@ -684,7 +688,6 @@ export function aiDrive(race: Race, r: Racer, dt: number) {
   const { track } = race;
   const c = r.car;
   const inp = r.input;
-  const pl = race.racers[0];
   const finished = r.done !== null;
   // stuck detection
   if (race.phase !== 'countdown') {
@@ -742,9 +745,7 @@ export function aiDrive(race: Race, r: Racer, dt: number) {
   inp.steer = clamp(diff * 2.6, -1, 1);
   inp.drift = false;
   // target speed from the curvature ahead, allowing for braking distance
-  let rubber = 1;
-  if (!finished && r.id !== 0) rubber = 1 - clamp((r.progress - pl.progress) / 260, -1, 1) * 0.08;
-  let target = MAX * r.skill * rubber;
+  let target = MAX * r.skill; // no catch-up and no slow-down for the leader: every driver is held to the same physics
   if (finished) target = MAX * 0.5;
   for (let d = 0; d <= 160; d += 16) {
     const k = Math.max(curvatureAt(track, c.s + d), 1e-5);

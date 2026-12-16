@@ -3,6 +3,8 @@
  * the land, and a screen pass (vignette, impact, grain). Palette: basalt, verdigris, copper, ember, bone.
  */
 
+import { TH, TW } from '@/world/town/map';
+
 /** World units are CSS px: x right, y down, z toward the viewer. At tilt 0 the plane z = camZ - f maps 1:1 to the screen. */
 const CAMERA = `
 uniform vec3 uCam;
@@ -51,7 +53,7 @@ uniform float uFold, uThick, uGap;
 out vec3 vW;
 out vec2 vPage;
 out vec2 vNormal;
-out float vEdge, vKind, vRiver, vDepth;
+out float vEdge, vKind, vRiver, vDepth, vSlab;
 vec3 rotate(vec3 v, vec3 k, float a) {
   return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a));
 }
@@ -77,6 +79,7 @@ void main() {
   vW = p;
   vEdge = aEdge;
   vKind = aKindSlab.x;
+  vSlab = aKindSlab.y;
   vRiver = aRiver;
   vDepth = n.z;
   gl_Position = project(p);
@@ -87,34 +90,61 @@ precision highp float;
 in vec3 vW;
 in vec2 vPage;
 in vec2 vNormal;
-in float vEdge, vKind, vRiver, vDepth;
+in float vEdge, vKind, vRiver, vDepth, vSlab;
 uniform sampler2D uPage;
 uniform vec2 uVp, uClick;
-uniform float uGrade, uCrack, uRiverCrack, uHeat, uTime, uFold;
+uniform float uGrade, uCrack, uRiverCrack, uHeat, uTime, uFold, uRune;
 out vec4 o;
 ${PALETTE}
+// a ring of runes: cells round the circle, each a few strokes picked by hash
+float runes(vec2 p, vec2 c, float r, float width) {
+  vec2 d = p - c;
+  float rad = length(d);
+  float ang = atan(d.y, d.x);
+  float band = 1.0 - smoothstep(width * 0.5 - 1.5, width * 0.5, abs(rad - r));
+  float n = floor(r * 0.19);
+  float cell = ang / 6.2831853 * n;
+  vec2 g = vec2(fract(cell), (rad - (r - width * 0.5)) / width);
+  float id = floor(cell);
+  float h1 = hash(vec2(id, 1.7)), h2 = hash(vec2(id, 4.1)), h3 = hash(vec2(id, 9.3));
+  float v = step(abs(g.x - 0.5), 0.045) * step(0.12, g.y) * step(g.y, 0.88) * step(0.25, h1);
+  v = max(v, step(abs(g.y - mix(0.25, 0.75, h2)), 0.07) * step(abs(g.x - 0.5), 0.26 * (0.6 + h3 * 0.8)));
+  v = max(v, step(abs(g.y - 0.5 - (g.x - 0.5) * (h3 - 0.5) * 2.4), 0.06) * step(abs(g.x - 0.5), 0.3) * step(0.55, h1));
+  float edge = (1.0 - smoothstep(0.0, 1.6, abs(rad - (r - width * 0.5)))) + (1.0 - smoothstep(0.0, 1.6, abs(rad - (r + width * 0.5))));
+  float tick = step(0.92, fract(cell * 1.0)) * step(abs(rad - (r + width * 0.5 + 5.0)), 4.0);
+  return band * v + edge * 0.9 + tick * 0.7;
+}
 void main() {
   vec3 L = normalize(vec3(-0.55, -0.65, 0.52));
   if (vKind > 0.5) {
-    // the cut wall: copper, weathering to verdigris
+    // the side of a block: dressed stone, warm grey, with copper where the seam light touches it
     vec3 n = normalize(vec3(vNormal, vDepth + 0.001));
     float d = max(dot(n, L), 0.0);
-    float w = noise(vW.xy * 0.045 + vW.z * 0.09);
-    vec3 wall = mix(COPPER, PATINA * 1.5, smoothstep(0.48, 0.8, w));
-    wall *= 0.42 + 0.9 * d;
-    wall += EMBER * uHeat * 0.5 * smoothstep(0.55, 1.0, noise(vW.xy * 0.02 - uTime));
+    float w = noise(vW.xy * 0.05 + vW.z * 0.09 + vSlab * 3.0);
+    vec3 wall = mix(vec3(0.33, 0.30, 0.26), vec3(0.22, 0.25, 0.23), smoothstep(0.35, 0.75, w));
+    wall *= 0.36 + 0.95 * d;
+    wall = mix(wall, wall * COPPER * 2.0, 0.25 * uHeat);
+    wall += EMBER * uHeat * 0.55 * smoothstep(0.5, 1.0, noise(vW.xy * 0.02 - uTime));
     o = vec4(wall, 1.0);
     return;
   }
   vec3 page = texture(uPage, vPage).rgb;
   float l = dot(page, vec3(0.299, 0.587, 0.114));
   // engraving: a gradient map from basalt through patina and copper to bone
-  vec3 cut = mix(BASALT, SLATE, smoothstep(0.02, 0.10, l));
-  cut = mix(cut, PATINA, smoothstep(0.11, 0.30, l));
+  // carved stone: each block has its own tone and grain, and the page's light is the inlay in it
+  float tone = hash(vec2(vSlab, 5.0));
+  float grain = noise(vPage * uVp * 0.09 + vSlab * 7.0) * 0.6 + noise(vPage * uVp * 0.31) * 0.4;
+  vec3 stone = mix(vec3(0.075, 0.082, 0.080), vec3(0.135, 0.130, 0.115), tone) * (0.7 + 0.6 * grain);
+  vec3 cut = mix(stone, SLATE * 1.25, smoothstep(0.03, 0.12, l));
+  cut = mix(cut, PATINA * 1.2, smoothstep(0.12, 0.30, l));
   cut = mix(cut, COPPER, smoothstep(0.32, 0.62, l));
   cut = mix(cut, BONE, smoothstep(0.66, 0.92, l));
-  // fine graver lines, visible once it is metal
-  cut *= 1.0 - 0.10 * smoothstep(0.55, 1.0, sin((vPage.y * uVp.y) * 1.9 + noise(vPage * 24.0) * 3.0));
+  // a chamfer on the arris of each block, lit from the upper left
+  vec2 toward = -vec2(dFdx(vEdge), dFdy(vEdge));
+  float chamfer = 1.0 - smoothstep(1.5, 7.0, vEdge);
+  float lit = dot(normalize(toward + 1e-4), normalize(vec2(-0.6, -0.8)));
+  cut *= 1.0 + chamfer * lit * 0.55;
+  cut *= 1.0 - 0.30 * (1.0 - smoothstep(0.0, 2.2, vEdge));
   vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));
   if (n.z < 0.0) n = -n;
   float diff = max(dot(n, L), 0.0);
@@ -133,6 +163,17 @@ void main() {
   float halo = exp(-vEdge / (3.0 + 7.0 * uHeat + 20.0 * major)) * show * (0.55 + 0.75 * major);
   col = mix(col, mix(EMBER, BONE, 0.35 * uHeat), line);
   col += EMBER * halo * (0.16 + 0.40 * uHeat);
+  // runes etched outward from the blow: bright at the front of the ring, settling to a glow in the stone
+  if (uRune > 0.0) {
+    float r = uRune * length(uVp) * 0.62;
+    vec2 px = vPage * uVp;
+    float front = 1.0 - smoothstep(0.0, 120.0, abs(distance(px, uClick) - r));
+    float behind = smoothstep(0.0, 220.0, r - distance(px, uClick));
+    float ink = max(runes(px, uClick, r, 46.0), runes(px, uClick, r * 0.62, 34.0) * behind);
+    float pulse = 0.65 + 0.35 * sin(uTime * 6.0 + distance(px, uClick) * 0.03);
+    col += mix(EMBER, BONE, 0.45 + 0.3 * front) * ink * (0.35 + 0.9 * front) * pulse * uRune * (1.0 - smoothstep(0.85, 1.0, uRune));
+    col += EMBER * front * 0.05 * (1.0 - smoothstep(0.85, 1.0, uRune));
+  }
   o = vec4(col, 1.0);
 }`;
 
@@ -147,7 +188,7 @@ out vec3 vW;
 out vec2 vTile;
 out float vH, vWater, vZc;
 void main() {
-  vec2 uv = aTile / vec2(96.0, 80.0);
+  vec2 uv = aTile / vec2(${TW}.0, ${TH}.0);
   float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
   vec2 s = textureLod(uHeight, clamp(uv, 0.0, 1.0), 0.0).rg;
   float h = mix(-0.6, s.r, inside);
@@ -179,7 +220,7 @@ uniform float uPpt, uRelief, uBloom, uDrape, uFog, uF, uTime;
 out vec4 o;
 ${PALETTE}
 void main() {
-  vec2 uv = vTile / vec2(96.0, 80.0);
+  vec2 uv = vTile / vec2(${TW}.0, ${TH}.0);
   vec2 s = texture(uHeight, clamp(uv, 0.0, 1.0)).rg;
   bool inside = uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0;
   float h = inside ? s.r : -0.6;
@@ -251,7 +292,7 @@ out vec4 o;
 ${PALETTE}
 void main() {
   // this stratum is cut to a piece of the town: its opening follows that valley, not a circle
-  vec2 uv = (vP - uMapAt) / uMapScale / vec2(96.0, 80.0);
+  vec2 uv = (vP - uMapAt) / uMapScale / vec2(${TW}.0, ${TH}.0);
   vec2 s = texture(uHeight, 1.0 - abs(fract(uv * 0.5) * 2.0 - 1.0)).rg;
   float ragged = noise(vP / (uF * 0.16) + uSeed) * 0.9 + noise(vP / (uF * 0.047) - uSeed) * 0.35;
   float d = length((vP - uHole) / uHoleR) + (s.r - 0.7) * 0.42 - s.g * 0.5 + (ragged - 0.62) * 0.75;
@@ -299,8 +340,8 @@ void main() {
 export const SCREEN_FS = `#version 300 es
 precision highp float;
 in vec2 vUv;
-uniform vec2 uVp, uImpactAt;
-uniform float uVignette, uImpact, uSpeed, uTime;
+uniform vec2 uVp, uImpactAt, uClick;
+uniform float uVignette, uImpact, uSpeed, uTime, uSparks;
 out vec4 o;
 ${PALETTE}
 void main() {
@@ -317,6 +358,29 @@ void main() {
   float streak = smoothstep(0.86, 1.0, run) * step(0.78, hash(vec2(lane, 1.0))) * smoothstep(0.45, 0.95, r) * uSpeed;
   col = mix(col, mix(COPPER, BONE, 0.4), clamp(streak * 2.0, 0.0, 1.0));
   a = max(a, streak * 0.55);
+  // light spilling through the parted wall: a warm haze round the opening
+  if (uSparks > 0.0) {
+    float haze = exp(-distance(p, uClick) / (uVp.x * 0.34)) * uSparks * 0.34;
+    col = mix(col, mix(EMBER, BONE, 0.18), clamp(haze * 2.0, 0.0, 1.0));
+    a = max(a, haze);
+  }
+  // sparks lifted off the seam as the wall parts: gold motes, drifting up and thinning out
+  if (uSparks > 0.0) {
+    for (int k = 0; k < 2; k++) {
+      float sc = k == 0 ? 26.0 : 47.0;
+      vec2 q = vec2(p.x, p.y + uTime * (k == 0 ? 38.0 : 64.0));
+      vec2 cell = floor(q / sc);
+      vec2 f = fract(q / sc);
+      float hh = hash(cell + float(k) * 17.0);
+      vec2 dot_ = vec2(0.2 + 0.6 * hash(cell + 3.1), 0.2 + 0.6 * hh);
+      float dd = length((f - dot_) * sc);
+      float reach = smoothstep(uVp.x * 0.62, 0.0, distance(p, uClick)) * (0.4 + 0.6 * hash(cell + 8.0));
+      float tw = 0.5 + 0.5 * sin(uTime * (3.0 + hh * 5.0) + hh * 40.0);
+      float spark = (1.0 - smoothstep(0.0, 1.8 + 1.6 * hh, dd)) * step(0.55, hh) * reach * tw * uSparks;
+      col = mix(col, mix(EMBER, BONE, 0.55), clamp(spark * 1.4, 0.0, 1.0));
+      a = max(a, spark * 0.9);
+    }
+  }
   // impact: one warm shockwave along the ground, never a white flash
   if (uImpact > 0.0 && uImpact < 1.0) {
     float ring = 1.0 - smoothstep(0.0, 26.0 + 60.0 * uImpact, abs(distance(p, uImpactAt) - uImpact * length(uVp) * 0.62));

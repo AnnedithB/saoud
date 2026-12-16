@@ -5,8 +5,12 @@ import { quote } from '@/content/profile';
 import { nastaliq } from '@/fonts/script';
 import { FISH } from '@/world/town/activities';
 import { isTransitioning, markWorldReady, onceIdle, registerWorldProbe, subscribe as subscribeRift } from '@/components/rift/rift-store';
-import { createTown, type TownEngine } from '@/world/town/engine';
+import { createTown, type RaceStage, type TownEngine } from '@/world/town/engine';
+import { createAudio } from '@/world/audio';
+import { AudioPanel } from './audio-panel';
+import { ImpactFrame } from './impact-frame';
 import { KartControls } from './kart-ui';
+import { RaceDebugPanel, RaceOverlay } from './race-ui';
 import { LOCATIONS, TH, TILE, TW, type Group } from '@/world/town/map';
 import { POIS } from '@/world/town/pois';
 import { questHints } from '@/world/town/questhints';
@@ -21,7 +25,7 @@ type Say = Bubble & { name: string };
 type Toast = { id: number; text: string };
 
 /** Marker glyphs for the map and minimap (one per kind of place). */
-type Icon = 'start' | 'home' | 'work' | 'project' | 'skills' | 'contact' | 'wayfinder' | 'fish' | 'race' | 'stone' | 'dragon' | 'castle' | 'egg' | 'blueprint' | 'forest';
+type Icon = 'start' | 'home' | 'work' | 'project' | 'skills' | 'contact' | 'wayfinder' | 'fish' | 'race' | 'stone' | 'dragon' | 'castle' | 'egg' | 'blueprint' | 'forest' | 'station';
 const GROUP_ICON: Record<Group, Icon> = { Start: 'start', About: 'home', Experience: 'work', Projects: 'project', Skills: 'skills', Contact: 'contact' };
 const GLYPH: Record<Icon, string> = {
   start: 'M8 2l1.8 4 4.2.3-3.2 2.8 1 4.2L8 11l-3.8 2.3 1-4.2L2 6.3 6.2 6z',
@@ -39,6 +43,7 @@ const GLYPH: Record<Icon, string> = {
   egg: 'M8 2c3 0 5 5 5 8a5 5 0 01-10 0c0-3 2-8 5-8z',
   blueprint: 'M3 4h10v8H3z',
   forest: 'M8 2l4 6H4zM8 6l5 7H3z',
+  station: 'M3 4h10v7H3zM5 6h2v2H5zM9 6h2v2H9zM4 13h3M9 13h3M2 11h12',
 };
 function Glyph({ icon }: { icon: Icon }) {
   return (
@@ -52,6 +57,9 @@ function Glyph({ icon }: { icon: Icon }) {
  * Everything that appears on the map: portfolio locations + mapped points of interest.
  * Computed at render time: building door positions are only known once the town has been built.
  */
+/** The map keeps the world's aspect ratio (one place for it: the world grew from 96x80 to 128x96 tiles). */
+const MAP_VARS = { '--map-ar': `${TW} / ${TH}`, '--map-k': TW / TH } as React.CSSProperties;
+
 const markers = () => [
   ...LOCATIONS.map((l) => ({ id: l.id, label: l.label, group: l.group as string, icon: GROUP_ICON[l.group], x: l.at.x, y: l.at.y, building: !!l.building })),
   ...POIS.filter((p) => p.mapped).map((p) => ({ id: p.id, label: p.label, group: p.kind === 'activity' ? 'Activities' : p.kind === 'map' ? 'Start' : 'Discoveries', icon: p.icon as Icon, x: p.x, y: p.y, building: false })),
@@ -121,9 +129,15 @@ export function Town({ dialogs }: { dialogs: React.ReactNode }) {
   const [guide, setGuide] = useState<number | null>(null);
   const [touch, setTouch] = useState(false);
   const [mapFilter, setMapFilter] = useState<string>('All');
+  // Sound: one engine for the page, off until the visitor switches it on; the racing overlay and ?racedebug.
+  const [audio] = useState(() => createAudio());
+  const [raceStage, setRaceStage] = useState<RaceStage | null>(null);
+  const [raceDebug, setRaceDebug] = useState(false);
   // Kart race on a touch device: the on-screen driving controls replace the ACTION button.
   const isKart = !!activity && activity.startsWith('Kart');
   const kartTouch = touch && isKart;
+  const isRide = !!activity && activity.startsWith('Riding');
+  const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const getEngine = useCallback(() => engineRef.current, []);
 
   const toast = useCallback((text: string) => {
@@ -203,10 +217,13 @@ export function Town({ dialogs }: { dialogs: React.ReactNode }) {
     stoneEl?.addEventListener('close', finishSanctum);
 
     const engine = createTown(canvasRef.current!, stageRef.current!, anchorRef.current!, reduced, {
+      audio,
+      onRace: setRaceStage,
       onBoot: setBoot,
       onReady: () => {
         setReady(true);
         setTouch(coarse);
+        if (new URLSearchParams(location.search).has('racedebug')) setRaceDebug(true);
         setJournal(engine.progress());
         if (miniRef.current) engine.minimap(miniRef.current);
         markWorldReady();
@@ -248,7 +265,8 @@ export function Town({ dialogs }: { dialogs: React.ReactNode }) {
     // Keys and clicks are ignored while the rift covers the screen (entering and leaving).
     engine.setInputLocked(isTransitioning());
     const offRift = subscribeRift(() => engine.setInputLocked(isTransitioning()));
-    if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __town: TownEngine }).__town = engine;
+    const params = new URLSearchParams(location.search);
+    if (params.has('debug') || params.has('racedebug')) (window as unknown as { __town: TownEngine }).__town = engine;
     // Minimap player dot: follows the engine every frame (cheap, no React re-render), so it glides like the hero.
     let dotRaf = 0;
     let lastDir = '';
@@ -342,7 +360,10 @@ export function Town({ dialogs }: { dialogs: React.ReactNode }) {
       engine.destroy();
       engineRef.current = null;
     };
-  }, [toast]);
+  }, [toast, audio]);
+
+  // the sound graph and its listeners go with the page
+  useEffect(() => () => audio.dispose(), [audio]);
 
   const showDialog = (id: string) => {
     const el = document.getElementById(id);
@@ -391,7 +412,7 @@ export function Town({ dialogs }: { dialogs: React.ReactNode }) {
   };
   const press = (down: boolean) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { key: 'e' }));
   const discovered = new Set(journal?.discovered ?? []);
-  const MARKERS = markers();
+  const MARKERS = markers().filter((m) => !POIS.find((p) => p.id === m.id)?.secret || discovered.has(m.id));
   const STONE = POIS.find((q) => q.id === 'stone');
   const hints = questHints(journal);
   const hintFor = (key: string) => hints.find((h) => h.key === key);
@@ -436,7 +457,7 @@ export function Town({ dialogs }: { dialogs: React.ReactNode }) {
         </div>
 
         {/* HUD */}
-        <div className="hud" data-activity={activity ? "on" : undefined} data-kart={isKart ? 'on' : undefined} data-kart-touch={kartTouch ? 'on' : undefined}>
+        <div className="hud" data-activity={activity ? "on" : undefined} data-kart={isKart ? 'on' : undefined} data-kart-touch={kartTouch ? 'on' : undefined} data-race-stage={isKart ? (raceStage ?? undefined) : undefined}>
           <div className="hud-loc" aria-live="polite">
             <span className="hud-group">{place.group}</span>
             <span className="hud-name">{place.label}</span>
@@ -470,7 +491,7 @@ export function Town({ dialogs }: { dialogs: React.ReactNode }) {
               {zoom ? 'ZOOM -' : 'ZOOM +'}
             </button>
           </div>
-          <button type="button" className="hud-mini" onClick={openMap} aria-label="Open the world map">
+          <button type="button" className="hud-mini" style={MAP_VARS} onClick={openMap} aria-label="Open the world map">
             <canvas ref={miniRef} />
             {MARKERS.map((m) => (
               <span key={m.id} className={`mini-mark${discovered.has(m.id) ? ' is-found' : ''}`} style={{ left: pct(m.x, TW * TILE), top: pct(m.y, TH * TILE) }} />
@@ -492,8 +513,13 @@ export function Town({ dialogs }: { dialogs: React.ReactNode }) {
           <p className="sr-only" aria-live="assertive">
             {activity ?? ''}
           </p>
+          <div className="audio-dock">
+            <AudioPanel audio={audio} />
+          </div>
+          <RaceOverlay getEngine={getEngine} stage={raceStage} audio={audio} touch={touch} />
+          {raceDebug ? <RaceDebugPanel getEngine={getEngine} /> : null}
           {kartTouch ? <KartControls getEngine={getEngine} /> : null}
-          {touch && (prompt || activity) && !kartTouch ? (
+          {touch && (prompt || activity) && !kartTouch && !isRide ? (
             <button
               type="button"
               className="touch-action"
@@ -509,10 +535,17 @@ export function Town({ dialogs }: { dialogs: React.ReactNode }) {
           ) : null}
           {activity ? (
             <button type="button" className="hud-btn activity-stop" onClick={() => engineRef.current?.stopActivity()}>
-              STOP
+              {isRide ? 'GET OFF AT NEXT STOP' : 'STOP'}
+            </button>
+          ) : null}
+          {isRide && reducedMotion ? (
+            <button type="button" className="hud-btn activity-skip" onClick={() => engineRef.current?.rideSkip()}>
+              TRAVEL TO NEXT STOP NOW
             </button>
           ) : null}
         </div>
+
+        <ImpactFrame />
 
         {/* First-visit guide: Wren the cartographer. Short and skippable. */}
         {guide !== null && ready ? (
@@ -588,7 +621,7 @@ export function Town({ dialogs }: { dialogs: React.ReactNode }) {
               </button>
             ))}
           </div>
-          <div className="map-frame" data-filter={mapFilter}>
+          <div className="map-frame" data-filter={mapFilter} style={MAP_VARS}>
             <canvas ref={mapRef} className="map-canvas" aria-hidden="true" />
             {MARKERS.map((m) => {
               const found = true;

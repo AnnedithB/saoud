@@ -1,7 +1,9 @@
-import { bayer, PAL, rgb } from '../px';
+import { bayer, PAL } from '../px';
 import type { Anchored } from '../art/types';
 import { buildTrack, GRASS_BAND, headingIndex, posAt, project, newProj, type Track } from './kart-physics';
 import { KART_HALF, kartCentreline, TILE } from './map';
+import { CAR_IDS, CARS, LIVERIES, carFxTint, carIndex, carSpec, legacySpec, type CarSpec } from '../art/karts/cars';
+import { CX, CY, HEADINGS, SH, STEER_ANGLE, SW, renderCarRGBA } from '../art/karts/model';
 
 /**
  * Kart art and effects: baked vehicle sprites (lazily, when kart mode starts), the particle pool
@@ -77,6 +79,9 @@ export function stepFx(fx: Fx, dt: number) {
 
 const CONFETTI = ['4', '5', 'c', 'P', '6', 'U'];
 const FLAME = ['I', '6', '5', 'r', '4'];
+/** Per-kart boost flames and drift smoke, indexed by the emit() tint (0 = original; 1..10 = garage karts in order). */
+const FLAME_RAMPS: readonly (readonly string[])[] = [FLAME, ...CARS.map((k) => k.flame)];
+const SMOKE_TINTS: readonly string[] = ['m', ...CARS.map((k) => k.smoke)];
 
 /** World-space particles (call after the y-sorted world). */
 export function drawFx(ctx: CanvasRenderingContext2D, fx: Fx, cx: number, cy: number) {
@@ -97,7 +102,7 @@ export function drawFx(ctx: CanvasRenderingContext2D, fx: Fx, cx: number, cy: nu
       }
       case P.Smoke: {
         ctx.globalAlpha = 0.5 * (1 - u);
-        ctx.fillStyle = PAL.m;
+        ctx.fillStyle = PAL[SMOKE_TINTS[fx.tint[i]] ?? 'm'];
         const s = 2 + Math.floor(u * 3);
         ctx.fillRect(x - (s >> 1), y - (s >> 1), s, s);
         ctx.globalAlpha = 1;
@@ -114,7 +119,7 @@ export function drawFx(ctx: CanvasRenderingContext2D, fx: Fx, cx: number, cy: nu
         if (u < 0.3) ctx.fillRect(x, y + 1, 1, 1);
         break;
       case P.Flame:
-        ctx.fillStyle = PAL[FLAME[Math.min(4, Math.floor(u * 5))]];
+        ctx.fillStyle = PAL[(FLAME_RAMPS[fx.tint[i]] ?? FLAME)[Math.min(4, Math.floor(u * 5))]];
         ctx.fillRect(x, y, u < 0.5 ? 2 : 1, u < 0.5 ? 2 : 1);
         break;
       case P.Glint:
@@ -211,247 +216,117 @@ export function drawSpeedLines(ctx: CanvasRenderingContext2D, sx: number, sy: nu
 
 // ---------------------------------------------------------------- sprites
 //
-// The kart is a small voxel model (8 slices, 1 px apart) baked by sprite stacking: every slice is rotated to the
-// heading by an inverse nearest-neighbour map and drawn one pixel higher than the one below, which gives the
-// three-quarter-overhead look of the rest of the town. The front wheels are separate parts so they can turn.
-// Per livery: 32 headings x 3 steering frames x 2 wheel-roll frames. Baked lazily when kart mode starts.
+// The art itself lives in src/world/art/karts (cars.ts: the ten garage karts as data; model.ts: the pure sprite-stacking
+// renderer, DOM-free so it can be tested). Per kart: 32 headings x 3 steering frames x 2 wheel-roll frames, baked lazily
+// into offscreen canvases on first use (~0.2 ms each, so no start-up hitch) and cached for the life of the page.
 
-export const HEADINGS = 32;
-export const SW = 26;
-export const SH = 34;
-const CX = 13;
-const CY = 21;
-const U0 = -9;
-const NU = 19;
-const V0 = -6;
-const NV = 13;
-const LAYERS = 8;
-export const STEER_ANGLE = 0.42;
-
-type Livery = { body: [string, string, string]; helmet: [string, string]; name: string };
-export const LIVERIES: readonly Livery[] = [
-  { name: 'red', body: ['z', '3', '4'], helmet: ['M', 'I'] },
-  { name: 'teal', body: ['T', 'U', 'V'], helmet: ['5', '6'] },
-  { name: 'gold', body: ['A', '5', '6'], helmet: ['3', '4'] },
-  { name: 'violet', body: ['%', 'X', 'Y'], helmet: ['M', 'I'] },
-];
-
-type Model = { body: Uint8Array[]; wheel: Uint8Array[]; wu: number; wv: number };
-const code = (c: string) => c.charCodeAt(0);
-
-function makeModel(roll: number): Model {
-  const body: Uint8Array[] = [];
-  for (let z = 0; z < LAYERS; z++) body.push(new Uint8Array(NU * NV));
-  const put = (z: number, u: number, v: number, ch: string) => {
-    if (u < U0 || u >= U0 + NU || v < V0 || v >= V0 + NV) return;
-    body[z][(v - V0) * NU + (u - U0)] = code(ch);
-  };
-  const rect = (z: number, u0: number, u1: number, v0: number, v1: number, ch: string) => {
-    for (let v = v0; v <= v1; v++) for (let u = u0; u <= u1; u++) put(z, u, v, ch);
-  };
-  // chassis footprint: 7 wide, a narrowing nose
-  const foot = (z: number, ch: string) => {
-    rect(z, -7, 4, -3, 3, ch);
-    rect(z, 5, 6, -2, 2, ch);
-    rect(z, 7, 8, -1, 1, ch);
-  };
-  foot(0, 'n');
-  foot(1, '1');
-  foot(2, '2');
-  // axles
-  rect(0, -6, -6, -4, 4, 'K');
-  rect(0, 5, 5, -4, 4, 'K');
-  // top deck: lit nose, side pods, dark cockpit hole, engine cover
-  rect(3, 3, 6, -2, 2, '3');
-  rect(3, 7, 8, -1, 1, '3');
-  rect(3, 5, 6, -1, 1, 'M'); // number plate
-  put(3, 6, 0, 'K');
-  put(2, 8, 0, 'y'); // headlight
-  rect(3, -3, 2, 2, 3, '2'); // right pod
-  rect(3, -3, 2, -3, -2, '2'); // left pod
-  rect(3, -7, -4, -2, 2, 'n'); // engine cover
-  rect(4, -6, -5, -1, 1, 'N');
-  rect(3, -3, 2, -1, 1, 'd'); // seat well
-  rect(3, 3, 6, -3, -3, '2');
-  rect(3, 3, 6, 3, 3, '2');
-  // exhaust pipes poking out of the back
-  rect(2, -9, -8, -2, -2, 'N');
-  rect(2, -9, -8, 2, 2, 'N');
-  put(2, -9, -2, 'K');
-  put(2, -9, 2, 'K');
-  // seat back, driver (blue overalls, arms to the wheel), steering wheel
-  rect(4, -3, -3, -2, 2, '1');
-  rect(4, -2, 0, -2, 2, '9');
-  rect(4, 1, 2, -3, -3, '9');
-  rect(4, 1, 2, 3, 3, '9');
-  rect(4, 2, 2, -2, 2, 'n');
-  rect(5, -2, 0, -2, 2, '0');
-  // helmet: hair at the back, shell, visor to the front
-  rect(5, -3, -3, -1, 1, 'd');
-  rect(6, -2, 1, -2, 2, 'H');
-  rect(6, -1, 0, -2, -2, 'H');
-  rect(7, -1, 0, -1, 1, 'h');
-  rect(6, 2, 2, -1, 1, 'S');
-  // rear wing: posts, plate, endplates (the livery shows on its lit top)
-  rect(3, -8, -8, -3, -3, 'n');
-  rect(3, -8, -8, 3, 3, 'n');
-  rect(4, -8, -8, -3, -3, 'n');
-  rect(4, -8, -8, 3, 3, 'n');
-  rect(5, -9, -7, -5, 5, '1');
-  rect(6, -9, -7, -5, 5, '3');
-  rect(6, -8, -8, -1, 1, 'M');
-  rect(7, -9, -7, -5, -5, '1');
-  rect(7, -9, -7, 5, 5, '1');
-  // rear wheels (big): 5 long, 3 wide, 4 high; tread alternates with the roll frame
-  for (const side of [-1, 1]) {
-    const v0 = side < 0 ? -6 : 4;
-    for (let z = 0; z < 4; z++)
-      for (let v = v0; v < v0 + 3; v++)
-        for (let u = -8; u <= -4; u++) {
-          const tread = (u + roll) % 2 === 0;
-          put(z, u, v, z === 3 ? (tread ? 'k' : 'K') : z === 1 || z === 2 ? (tread ? 'k' : 'K') : 'K');
-        }
-  }
-  // front wheel part: 4 long, 3 wide, 3 high, centred on its own pivot
-  const wheel: Uint8Array[] = [];
-  for (let z = 0; z < 3; z++) {
-    const g = new Uint8Array(5 * 5);
-    for (let v = -1; v <= 1; v++)
-      for (let u = -2; u <= 1; u++) {
-        const tread = (u + roll) % 2 === 0;
-        g[(v + 2) * 5 + (u + 2)] = code(z === 0 ? 'K' : tread ? 'k' : 'K');
-      }
-    wheel.push(g);
-  }
-  return { body, wheel, wu: 5, wv: 5 };
-}
-
-let models: Model[] | null = null;
-
-function colourOf(l: Livery, c: number): string | null {
-  switch (String.fromCharCode(c)) {
-    case '1': return l.body[0];
-    case '2': return l.body[1];
-    case '3': return l.body[2];
-    case 'H': return l.helmet[0];
-    case 'h': return l.helmet[1];
-    default: return String.fromCharCode(c);
-  }
-}
-
-const rgbCache = new Map<string, [number, number, number]>();
-const rgbOf = (ch: string) => {
-  let v = rgbCache.get(ch);
-  if (!v) {
-    v = rgb(ch);
-    rgbCache.set(ch, v);
-  }
-  return v;
-};
-
-/** Pure renderer (no DOM): RGBA pixels of one frame. Used by the baker and by the offline preview. */
-export function renderKartRGBA(livery: number, idx: number, steerFrame: 0 | 1 | 2, roll: 0 | 1): Uint8ClampedArray {
-  if (!models) models = [makeModel(0), makeModel(1)];
-  const m = models[roll];
-  const l = LIVERIES[livery % LIVERIES.length];
-  const a = (idx / HEADINGS) * Math.PI * 2;
-  const ca = Math.cos(a);
-  const sa = Math.sin(a);
-  const delta = steerFrame === 1 ? -STEER_ANGLE : steerFrame === 2 ? STEER_ANGLE : 0;
-  const cd = Math.cos(delta);
-  const sd = Math.sin(delta);
-  const buf = new Uint8Array(SW * SH); // char codes
-  const foot = new Uint8Array(SW * SH); // z0 footprint for the shadow
-  for (let z = 0; z < LAYERS; z++) {
-    const layer = m.body[z];
-    for (let py = 0; py < SH; py++) {
-      const dy = py - CY + z; // the slice is drawn z pixels higher
-      for (let px = 0; px < SW; px++) {
-        const dx = px - CX;
-        const u = Math.round(dx * ca + dy * sa);
-        const v = Math.round(-dx * sa + dy * ca);
-        let ch = 0;
-        if (u >= U0 && u < U0 + NU && v >= V0 && v < V0 + NV) ch = layer[(v - V0) * NU + (u - U0)];
-        // front wheels (3 high)
-        if (!ch && z < 3) {
-          for (const side of [-1, 1]) {
-            const du = dx * ca + dy * sa - m.wu;
-            const dv = -dx * sa + dy * ca - side * m.wv;
-            const wu = Math.round(du * cd + dv * sd);
-            const wv = Math.round(-du * sd + dv * cd);
-            if (wu >= -2 && wu <= 1 && wv >= -1 && wv <= 1) {
-              ch = m.wheel[z][(wv + 2) * 5 + (wu + 2)];
-              if (ch) break;
-            }
-          }
-        }
-        if (ch) {
-          buf[py * SW + px] = ch;
-          if (z === 0) foot[py * SW + px] = 1;
-        }
-      }
-    }
-  }
-  // the footprint (z0) also casts the shadow; wheels and wing count as part of it
-  const out = new Uint8ClampedArray(SW * SH * 4);
-  const put = (x: number, y: number, ch: string, alpha = 255) => {
-    const c = rgbOf(ch);
-    const o = (y * SW + x) * 4;
-    out[o] = c[0];
-    out[o + 1] = c[1];
-    out[o + 2] = c[2];
-    out[o + 3] = alpha;
-  };
-  // dithered offset shadow (down-right, checker pattern at ~60% alpha)
-  for (let y = 0; y < SH; y++)
-    for (let x = 0; x < SW; x++) {
-      const sx = x - 2;
-      const sy = y - 3;
-      if (sx >= 0 && sy >= 0 && foot[sy * SW + sx] && bayer(x, y) < 0.56) put(x, y, 'K', 82);
-    }
-  // body
-  for (let y = 0; y < SH; y++)
-    for (let x = 0; x < SW; x++) {
-      const c = buf[y * SW + x];
-      if (!c) continue;
-      const ch = colourOf(l, c);
-      if (ch) put(x, y, ch);
-    }
-  // warm outline around the whole silhouette (never pure black)
-  for (let y = 0; y < SH; y++)
-    for (let x = 0; x < SW; x++) {
-      if (buf[y * SW + x]) continue;
-      const nb =
-        (x > 0 && buf[y * SW + x - 1]) || (x < SW - 1 && buf[y * SW + x + 1]) || (y > 0 && buf[(y - 1) * SW + x]) || (y < SH - 1 && buf[(y + 1) * SW + x]);
-      if (nb) put(x, y, 'K');
-    }
-  return out;
-}
+export { HEADINGS, SW, SH, STEER_ANGLE, LIVERIES, CARS, CAR_IDS };
+export type { CarSpec };
 
 const ANCHOR = { ax: CX, ay: CY };
 const baked: (Anchored | undefined)[] = [];
 
-function bakeOne(li: number, hi: number, st: number, ro: number): Anchored {
+/** Pure renderer (no DOM): RGBA pixels of one frame. `carId` (a garage id) selects one of the ten karts; without it the
+ *  numbered legacy liveries (the original shape in four colours) are used. */
+export function renderKartRGBA(livery: number, idx: number, steerFrame: 0 | 1 | 2, roll: 0 | 1, carId?: string): Uint8ClampedArray {
+  return renderCarRGBA(carId ? carSpec(carId) : legacySpec(livery), idx, steerFrame, roll);
+}
+
+function bakeOne(spec: CarSpec, hi: number, st: number, ro: number): Anchored {
   const c = document.createElement('canvas');
   c.width = SW;
   c.height = SH;
-  const px = renderKartRGBA(li, hi, st as 0 | 1 | 2, ro as 0 | 1);
+  const px = renderCarRGBA(spec, hi, st as 0 | 1 | 2, ro as 0 | 1);
   c.getContext('2d')!.putImageData(new ImageData(px as unknown as Uint8ClampedArray<ArrayBuffer>, SW, SH), 0, 0);
   return { sprite: { canvas: c, w: SW, h: SH }, ...ANCHOR };
 }
 
-/** Warm the frames every race starts with (the rest bake on first use: ~0.2 ms each, so no start-up hitch). */
-export function bakeKarts() {
+/** Warm the frames every race starts with (the rest bake on first use). Pass garage ids to warm those karts too. */
+export function bakeKarts(carIds?: readonly string[]) {
   for (let li = 0; li < LIVERIES.length; li++) kartSprite(li, 0, 0, 0);
+  if (carIds) for (const id of carIds) kartSprite(0, 0, 0, 0, id);
 }
 
-/** The frame for a heading (rad, 0 = facing +x, clockwise), steering axis (-1..1) and wheel roll; baked lazily. */
-export function kartSprite(livery: number, h: number, steer: number, roll: number): Anchored {
+/** The frame for a heading (rad, 0 = facing +x, clockwise), steering axis (-1..1) and wheel roll; baked lazily.
+ *  `livery` is the legacy colour index; when `carId` (a garage id) is given it picks that kart instead. */
+export function kartSprite(livery: number, h: number, steer: number, roll: number, carId?: string): Anchored {
   const hi = headingIndex(h, HEADINGS);
   const st = steer < -0.3 ? 1 : steer > 0.3 ? 2 : 0;
-  const key = ((livery * HEADINGS + hi) * 3 + st) * 2 + (roll & 1);
-  return (baked[key] ??= bakeOne(livery, hi, st, roll & 1));
+  const ro = roll & 1;
+  let slot: number;
+  let spec: CarSpec;
+  if (carId) {
+    slot = LIVERIES.length + Math.max(0, carIndex(carId));
+    spec = carSpec(carId);
+  } else {
+    slot = ((livery % LIVERIES.length) + LIVERIES.length) % LIVERIES.length;
+    spec = legacySpec(slot);
+  }
+  const key = ((slot * HEADINGS + hi) * 3 + st) * 2 + ro;
+  return (baked[key] ??= bakeOne(spec, hi, st, ro));
 }
+
+// ---------------------------------------------------------------- livery chips, portraits, effect tints
+
+export type KartPalette = {
+  id: string;
+  /** CSS hex colours (shadow, mid, lit body; accent stripe; helmet shell; number plate; chip colour for HUD dots) */
+  body: string;
+  mid: string;
+  light: string;
+  accent: string;
+  helmet: string;
+  plate: string;
+  chip: string;
+  /** boost-flame ramp hot to cool, and the drift-smoke colour */
+  flame: readonly string[];
+  smoke: string;
+  /** the same colours as px.ts palette chars */
+  chars: { ramp: readonly [string, string, string]; accent: string; helmet: string; plate: string; chip: string };
+};
+
+/** Livery colours for HUD / garage chips (unknown ids fall back to the first kart). */
+export function kartPalette(carId: string): KartPalette {
+  const c = carSpec(carId);
+  return {
+    id: c.id,
+    body: PAL[c.ramp[0]],
+    mid: PAL[c.ramp[1]],
+    light: PAL[c.ramp[2]],
+    accent: PAL[c.accent],
+    helmet: PAL[c.helmet[0]],
+    plate: PAL[c.plate.bg],
+    chip: PAL[c.chip],
+    flame: c.flame.map((ch) => PAL[ch]),
+    smoke: PAL[c.smoke],
+    chars: { ramp: c.ramp, accent: c.accent, helmet: c.helmet[0], plate: c.plate.bg, chip: c.chip },
+  };
+}
+
+/** Heading index used for portraits: front three-quarter (nose toward the viewer, right). */
+const PORTRAIT_HEADING = 5;
+/** Size in screen px of a portrait at an integer `scale`. */
+export const kartPortraitSize = (scale: number) => {
+  const s = Math.max(1, Math.round(scale));
+  return { w: SW * s, h: SH * s };
+};
+
+/**
+ * Garage portrait: the kart in front three-quarter view, scaled by an integer factor with smoothing off (crisp pixels).
+ * (x, y) is the top-left corner of the SW x SH cell (use kartPortraitSize to centre it). Returns the drawn size.
+ */
+export function drawKartPortrait(ctx: CanvasRenderingContext2D, carId: string, x: number, y: number, scale: number) {
+  const s = Math.max(1, Math.round(scale));
+  const a = kartSprite(0, (PORTRAIT_HEADING / HEADINGS) * Math.PI * 2, 0, 0, carId);
+  const smoothing = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(a.sprite.canvas, Math.round(x), Math.round(y), SW * s, SH * s);
+  ctx.imageSmoothingEnabled = smoothing;
+  return { w: SW * s, h: SH * s };
+}
+
+/** Particle tint for a kart: pass it as the last argument of emit() for P.Flame / P.Smoke to get that kart's flame and smoke. 0 = the original look. */
+export const kartFxTint = carFxTint;
 
 // ---------------------------------------------------------------- pickups
 

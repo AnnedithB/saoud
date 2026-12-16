@@ -2,6 +2,7 @@ import { bayer, PAL } from '../px';
 import { building, DARK, hash, Pix, type Building } from './buildings';
 import { canopyLobes, castShadow, type Lobe } from './shade';
 import type { Anchored, Anim, Dir } from './types';
+import { REALM_KINDS } from './realm';
 
 /**
  * Fantasy kit (iteration 4): castle, ruins, Runner's Stone, enchanted forest, dragons, Wayfinder map
@@ -2395,6 +2396,7 @@ export const FANTASY_KINDS: Record<string, (arg?: string) => Anchored | Anim> = 
   treasureChest: (a) => treasureChest(a === 'open'),
   blueprint: () => blueprint(),
   signScroll: () => signScroll(),
+  ...REALM_KINDS,
 };
 
 /** Large structures with collision + doors. Anchor = middle of the front wall's base; door = interaction point. */

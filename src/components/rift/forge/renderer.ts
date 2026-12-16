@@ -1,3 +1,4 @@
+import { TH, TW } from '@/world/town/map';
 import { LAND_FS, LAND_VS, PLATE_FS, PLATE_VS, SCREEN_FS, SCREEN_VS, SHELF_FS, SHELF_VS } from './shaders';
 import { STRIDE, type Shatter } from './shatter';
 import type { TerrainData } from './terrain';
@@ -90,8 +91,9 @@ export function createForge(canvas: HTMLCanvasElement, small: boolean): Forge | 
   const step = small ? 1 : 0.5;
   const X0 = -40;
   const Y0 = -26;
-  const nx = Math.round(176 / step);
-  const ny = Math.round(132 / step);
+  // the land mesh covers the map plus the same margin as before (40 tiles west, 26 north, 40 east, 26 south)
+  const nx = Math.round((TW + 80) / step);
+  const ny = Math.round((TH + 52) / step);
   const grid = new Float32Array((nx + 1) * (ny + 1) * 2);
   for (let j = 0; j <= ny; j++)
     for (let i = 0; i <= nx; i++) {
@@ -258,7 +260,7 @@ export function createForge(canvas: HTMLCanvasElement, small: boolean): Forge | 
           gl.uniform2f(shelf.u('uHole'), W * hx, H * hy);
           gl.uniform2f(shelf.u('uHoleR'), W * rx * open, H * ry * open);
           gl.uniform2f(shelf.u('uMapAt'), W * (hx - map), H * (hy - map));
-          gl.uniform1f(shelf.u('uMapScale'), (unit / 96) * (0.9 + map));
+          gl.uniform1f(shelf.u('uMapScale'), (unit / TW) * (0.9 + map));
           gl.uniform1f(shelf.u('uSeed'), seed);
           gl.uniform1f(shelf.u('uAlpha'), 1);
           for (let s = small ? 2 : 4; s >= 0; s--) {
@@ -286,7 +288,7 @@ export function createForge(canvas: HTMLCanvasElement, small: boolean): Forge | 
         gl.uniform4fv(plate.u('uSlabR[0]'), slabR);
         gl.uniform4fv(plate.u('uSlabC[0]'), slabC);
         gl.uniform1f(plate.u('uFold'), look.fold);
-        gl.uniform1f(plate.u('uThick'), Math.max(12, Math.min(30, W * 0.018)) * look.grade);
+        gl.uniform1f(plate.u('uThick'), Math.max(18, Math.min(44, W * 0.026)) * look.grade);
         gl.uniform1f(plate.u('uGap'), look.gap);
         bind(0, tex.page);
         gl.uniform1i(plate.u('uPage'), 0);
@@ -296,6 +298,7 @@ export function createForge(canvas: HTMLCanvasElement, small: boolean): Forge | 
         gl.uniform1f(plate.u('uCrack'), look.crack * reach);
         gl.uniform1f(plate.u('uRiverCrack'), look.riverCrack * H * 1.3);
         gl.uniform1f(plate.u('uHeat'), look.heat);
+        gl.uniform1f(plate.u('uRune'), look.rune);
         gl.uniform1f(plate.u('uTime'), clock);
         gl.bindVertexArray(plateVao);
         gl.drawArrays(gl.TRIANGLES, 0, shatter.count);
@@ -311,6 +314,8 @@ export function createForge(canvas: HTMLCanvasElement, small: boolean): Forge | 
       gl.uniform1f(screen.u('uVignette'), look.vignette);
       gl.uniform1f(screen.u('uImpact'), impact);
       gl.uniform1f(screen.u('uSpeed'), look.speed);
+      gl.uniform1f(screen.u('uSparks'), look.sparks);
+      gl.uniform2f(screen.u('uClick'), click.x, click.y);
       gl.uniform1f(screen.u('uTime'), clock);
       gl.bindVertexArray(quad);
       gl.drawArrays(gl.TRIANGLES, 0, 6);

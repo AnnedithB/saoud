@@ -309,14 +309,14 @@ body {
 .hud-actions { position: absolute; right: 14px; top: 14px; display: flex; gap: 12px; }
 .hud-btn { padding: 8px 11px; font: 500 12px/1 var(--font-plex-mono), monospace; letter-spacing: .12em; border: 0; cursor: pointer; text-decoration: none; }
 .hud-btn:hover, .hud-btn:focus-visible { background: var(--sun); outline: none; }
-.hud-mini { position: absolute; right: 14px; bottom: 14px; width: 144px; height: 120px; padding: 0; border: 0; cursor: pointer; overflow: hidden; }
+.hud-mini { position: absolute; right: 14px; bottom: 14px; width: 144px; aspect-ratio: var(--map-ar, 4 / 3); padding: 0; border: 0; cursor: pointer; overflow: hidden; }
 .hud-mini canvas { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
 .hud-mini-dot { position: absolute; width: 7px; height: 7px; margin: -3px 0 0 -3px; background: #ea574a; box-shadow: 0 0 0 2px #fff7e2; }
 .hud-mini:focus-visible { outline: 3px solid var(--sun); outline-offset: 4px; }
 .hud-help { position: absolute; left: 14px; bottom: 14px; padding: 5px 10px; font-size: 11px; letter-spacing: .04em; }
 @media (max-width: 700px) {
   .hud-help { display: none; }
-  .hud-mini { width: 96px; height: 80px; }
+  .hud-mini { width: 96px; }
   .hud-actions { gap: 8px; }
   .hud-btn { padding: 7px 8px; font-size: 11px; }
 }
@@ -437,6 +437,7 @@ body:has(dialog[open]) .town-say { display: none; }
   touch-action: none; user-select: none; }
 .touch-action:active { transform: translateY(2px); }
 .activity-stop { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); }
+.activity-skip { position: absolute; left: 50%; bottom: 62px; transform: translateX(-50%); }
 
 /* Kart touch controls (coarse pointers, while racing): steering pad on the left, gas / brake / drift on the right. */
 .kart-touch { position: absolute; inset: 0; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -581,7 +582,7 @@ html[data-sanctum='out'] .hud, html[data-sanctum='out'] .town-anchor { opacity: 
 
 /* Map-first Wayfinder (no long list): the map fits the screen; chips filter; markers carry labels. */
 .map-dialog { width: auto; max-width: calc(100vw - 2rem); }
-.map-frame { width: min(calc(100vw - 4rem), calc((100svh - 12.5rem) * 1.2)); aspect-ratio: 96 / 80; }
+.map-frame { width: min(calc(100vw - 4rem), calc((100svh - 12.5rem) * var(--map-k, 1.333))); aspect-ratio: var(--map-ar, 4 / 3); }
 .map-canvas { width: 100%; height: 100%; }
 .map-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .map-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 0; cursor: pointer; background: #fff7e2; color: #5a381c;
@@ -633,8 +634,8 @@ html[data-rift='exit'] .hud, html[data-rift='exit'] .town-anchor { opacity: 0; t
 @media (prefers-reduced-motion: reduce) { html[data-rift='arrive'] .hud { animation: none; } }
 
 /* ---- map and minimap, finished ---- */
-.hud-mini { width: 176px; height: 147px; }
-@media (max-width: 700px) { .hud-mini { width: 120px; height: 100px; } }
+.hud-mini { width: 176px; }
+@media (max-width: 700px) { .hud-mini { width: 120px; } }
 .hud-mini-vp { position: absolute; border: 1px solid rgba(255, 247, 226, 0.9); box-shadow: 0 0 0 1px rgba(43, 29, 20, 0.55); pointer-events: none; }
 .hud-mini-dot { width: 8px; height: 8px; margin: -4px 0 0 -4px; z-index: 2; animation: mini-pulse 1.8s ease-in-out infinite; }
 @keyframes mini-pulse { 0%, 100% { box-shadow: 0 0 0 2px #fff7e2, 0 0 0 4px rgba(234, 87, 74, 0.0); } 50% { box-shadow: 0 0 0 2px #fff7e2, 0 0 0 7px rgba(234, 87, 74, 0.35); } }
@@ -662,3 +663,6 @@ html[data-sanctum] .hud-pin { opacity: 0; }
 .town-inscription span { display: block; font-size: 28px; line-height: 2.1; color: #ffe29a; text-shadow: 0 0 2px #0e1110, 0 2px 0 #0e1110, 0 0 10px rgba(251, 181, 76, 0.55), 0 0 22px rgba(251, 181, 76, 0.3); }
 body:has(dialog[open]) .town-inscription { display: none; }
 @media (prefers-reduced-motion: reduce) { .town-inscription { transition: none; } }
+
+/* Kart touch: the back-on-the-road button sits above the drift button (racing overlay styles are in race-ui.css). */
+.kart-reset { right: 96px; top: 14px; width: 54px; height: 54px; background: #f6e8c6; font-size: 10px; }

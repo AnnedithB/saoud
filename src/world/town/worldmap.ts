@@ -1,5 +1,8 @@
-import { PAL, rgb, rng } from '../px';
+import { drawText, PAL, rgb, rng, textWidth } from '../px';
 import { T, TH, TILE, TW } from './map';
+import { RAIL_LENGTH, railAt } from './rail';
+import { solidParts } from './nav';
+import { SPANS, STATIONS, spanGround } from './structures';
 
 /**
  * Illustrated world map (parchment): painted from the SAME terrain grid, buildings and trees as the
@@ -87,6 +90,8 @@ export function paintWorldMap(canvas: HTMLCanvasElement, d: MapData) {
     g.fillStyle = PAL.i;
     g.fillRect(x0, y0 + h - 2, w, 2);
   }
+  paintRailOverlay(g, MAP_PX);
+  paintDistrictLabels(g, MAP_PX);
   // Parchment vignette + frame.
   g.globalAlpha = 0.18;
   g.fillStyle = PAL.e;
@@ -102,4 +107,89 @@ export function paintWorldMap(canvas: HTMLCanvasElement, d: MapData) {
   g.fillRect(0, H - 2, W, 2);
   g.fillRect(0, 0, 2, H);
   g.fillRect(W - 2, 0, 2, H);
+}
+
+/**
+ * The enchanted railway and the stone walkways on a map: the viaduct as a dashed iron line along the ground under
+ * it, the bridges as pale stone bars, the stations as teal squares. `ppt` = canvas px per tile.
+ */
+export function paintRailOverlay(g: CanvasRenderingContext2D, ppt: number) {
+  const k = ppt / TILE;
+  const big = ppt >= 3;
+  const rise = 44;
+  g.save();
+  for (const s of SPANS) {
+    if (s.kind !== 'bridge') continue;
+    if (s.solid) {
+      // walls and towers: dark stone, a pale cap, the gates left open
+      for (const p of solidParts(s)) {
+        const x = Math.round(p.x0 * k);
+        const y = Math.round(p.y0 * k);
+        const w = Math.max(2, Math.round((p.x1 - p.x0) * k));
+        const h = Math.max(2, Math.round((p.y1 - p.y0) * k));
+        g.fillStyle = PAL.K;
+        g.fillRect(x - (big ? 1 : 0), y - (big ? 1 : 0), w + (big ? 2 : 0), h + (big ? 2 : 0));
+        g.fillStyle = s.deco === 'tower' ? PAL.U : PAL.N;
+        g.fillRect(x, y, w, h);
+        if (big && s.deco !== 'tower' && h > 2) {
+          g.fillStyle = PAL.M;
+          g.fillRect(x, y, w, 1);
+        }
+      }
+      continue;
+    }
+    const r = spanGround(s);
+    g.fillStyle = PAL.K;
+    g.fillRect(Math.round(r.x0 * k) - (big ? 1 : 0), Math.round(r.y0 * k) - (big ? 1 : 0), Math.max(2, Math.round((r.x1 - r.x0) * k)) + (big ? 2 : 0), Math.max(2, Math.round((r.y1 - r.y0) * k)) + (big ? 2 : 0));
+    g.fillStyle = PAL.M;
+    g.fillRect(Math.round(r.x0 * k), Math.round(r.y0 * k), Math.max(1, Math.round((r.x1 - r.x0) * k)), Math.max(1, Math.round((r.y1 - r.y0) * k)));
+  }
+  const dash = big ? 3 : 2;
+  for (let s = 0; s < RAIL_LENGTH; s += 6) {
+    const p = railAt(s);
+    const x = Math.round(p.x * k);
+    const y = Math.round((p.y + rise) * k);
+    g.fillStyle = PAL.K;
+    g.fillRect(x - (big ? 1 : 0), y - (big ? 1 : 0), big ? 3 : 1, big ? 3 : 1);
+    if (Math.floor(s / (dash * 6)) % 2 === 0) {
+      g.fillStyle = PAL.T;
+      g.fillRect(x, y, 1, 1);
+    }
+  }
+  for (const st of STATIONS) {
+    const x = Math.round(st.stop.x * k);
+    const y = Math.round((st.stop.y + rise) * k);
+    const r = big ? 4 : 2;
+    g.fillStyle = PAL.K;
+    g.fillRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2);
+    g.fillStyle = PAL.U;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+    g.fillStyle = PAL.I;
+    g.fillRect(x - 1, y - r, 2, r * 2);
+  }
+  g.restore();
+}
+
+/** District names painted on the parchment (tile centres). Only at map size: at minimap size they would be noise. */
+const DISTRICTS: readonly { at: readonly [number, number]; text: string }[] = [
+  { at: [114.5, 1.6], text: 'WIZARD HILL' },
+  { at: [90, 24.4], text: 'CASTLE QUARTER' },
+  { at: [103.5, 34.4], text: 'MARKET' },
+  { at: [108.5, 62.4], text: 'LANTERN QUARTER' },
+  { at: [116.2, 37.8], text: 'MILLS' },
+  { at: [69, 78.4], text: 'HARBOUR' },
+];
+
+export function paintDistrictLabels(g: CanvasRenderingContext2D, ppt: number) {
+  if (ppt < 3) return;
+  g.save();
+  for (const d of DISTRICTS) {
+    const w = textWidth(d.text);
+    const x = Math.max(4, Math.min(TW * ppt - w - 4, Math.round(d.at[0] * ppt - w / 2)));
+    const y = Math.round(d.at[1] * ppt);
+    // a pale halo keeps the ink legible over grass, water and dirt alike
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]] as const) drawText(g, d.text, x + dx, y + dy, 'I');
+    drawText(g, d.text, x, y, 'd');
+  }
+  g.restore();
 }

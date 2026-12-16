@@ -64,7 +64,7 @@ export function buildTerrainData(heightCfg = { land: 1.5, hill: 3.4, sea: 1.6 })
   for (let i = 0; i < water.length; i++) {
     const x = i % TW;
     const y = Math.floor(i / TW);
-    const pier = y >= 68 && x >= 44 && x <= 46;
+    const pier = y >= 68 && y < 80 && x >= 44 && x <= 46; // the harbour pier (the sound now lies between it and the south shore)
     water[i] = terrain[i] === T.Water || (terrain[i] === T.Deck && !pier) ? 1 : 0;
   }
   const raised = raisedMask();
